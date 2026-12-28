@@ -1,68 +1,43 @@
-# ATTIC PANEL v2 — Vercel + Turso
+# HWID Panel — Vercel + Turso
 
-## Deploy ke Vercel
+Panel manajemen HWID untuk loader Sumatra. Express + `@libsql/client`, tanpa
+template engine, tanpa file statis berat.
 
-### 1. Siapkan Turso
+## Env
 
-Di Vercel Dashboard → Storage → pilih database Turso kamu → **Connect Project** → pilih project ini.
-Ini otomatis inject `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` ke environment.
+| Key | Wajib | Keterangan |
+|---|---|---|
+| `TURSO_DATABASE_URL` | ya (produksi) | otomatis dari integrasi Turso di Vercel |
+| `TURSO_AUTH_TOKEN` | ya (produksi) | otomatis dari integrasi Turso di Vercel |
+| `JWT_SECRET` | disarankan | penanda cookie `_token` (sama dengan panel lama) |
+| `TRIAL_MINUTES` | tidak | durasi trial, default 30 |
+| `TRIAL_PER_IP_PER_DAY` | tidak | batas klaim trial per IP per hari, default 2 |
+| `PANEL_VERSION` | tidak | nilai `version` di `/version.php`, default `3.1` |
 
-### 2. Tambah Environment Variables
+Tanpa `TURSO_DATABASE_URL`, app pakai `local.db` di folder project (buat tes lokal).
 
-Di Vercel → Settings → Environment Variables, tambahkan:
+## Endpoint loader
 
-| Key                  | Value                                                                      |
-| -------------------- | -------------------------------------------------------------------------- |
-| `JWT_SECRET`         | random string panjang, misal `openssl rand -hex 32`                        |
-| `GITHUB_TOKEN`       | fine-grained token dengan akses Contents: read/write                       |
-| `GITHUB_OWNER`       | username/organisasi GitHub, default dari Vercel atau `Isjsidiwi`           |
-| `GITHUB_REPO`        | nama repository tujuan upload file, default dari Vercel atau `attic-panel` |
-| `GITHUB_BRANCH`      | branch tujuan, default `main`                                              |
-| `GITHUB_UPLOAD_PATH` | folder repo tujuan, default `public/uploads`                               |
+| Method | Path | Balasan |
+|---|---|---|
+| POST | `/api/v2/pb` (form `id=<hwid>`) | `OK`, `HWID NOT FOUND`, `EXPIRED`, `HWID DISABLED`, `INVALID HWID` |
+| GET | `/version.php?app=SMT_VIP` | JSON `{version, force_update, title, message, url}` |
+| POST | `/api/trial` `{hwid, fingerprint}` | klaim trial (1x/hari per HWID, batas per IP) |
+| GET | `/api/trial/status?fp=` | status trial fingerprint |
 
-> Setelah deploy pertama, langsung ganti password via halaman Settings.
+## Admin
 
-### 3. Push ke GitHub → Vercel auto-deploy
+- `https://qyz.vercel.app/admin`
+- Login pakai tabel `users` yang sama dengan panel lama (username + bcrypt, cookie `_token` JWT).
+- Kalau tabel `users` kosong, halaman admin menampilkan form setup owner.
+- Kelola HWID: tambah/perpanjang (hari + jam), harga, catatan pembeli, enable/disable,
+  hapus, cari, lihat sisa waktu, log cek loader, daftar trial, total penjualan.
 
-```bash
-git init
-git add .
-git commit -m "attic panel vercel"
-git remote add origin https://github.com/user/repo.git
-git push -u origin main
-```
+## Deploy
 
-Buka Vercel → Import Repository → selesai.
-
----
-
-## Akses Owner & Reseller
-
-- Owner login dari akun admin awal dan punya akses penuh ke dashboard, key, settings, reseller, credit, dan harga.
-- Reseller dibuat dari Settings oleh owner. Reseller hanya bisa membuka Manage Keys dan generate key.
-- Generate key reseller memotong credit sesuai harga game dan durasi 1-30 hari. Jika credit kurang, key tidak dibuat.
-- Harga credit per game/hari dan saldo reseller bisa diatur dari Settings.
-
----
-
-## Dev lokal
+Push ke branch `main` → Vercel auto-deploy (proyek sudah terhubung ke repo ini).
 
 ```bash
-cp .env.example .env
-# isi .env dengan kredensial Turso kamu
 npm install
-npm run dev
-```
-
-## API
-
-```
-POST /api/game/MLBB
-Body: user_key, serial, resource
-
-POST /api/game/PUBG
-Body: member_key, serial
-
-POST /api/codm
-Body: game, user_key, serial
+node app.js        # tes lokal (pakai local.db)
 ```

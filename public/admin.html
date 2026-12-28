@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HWID Panel</title>
+<style>
+  :root { --bg:#0e1116; --panel:#161b22; --line:#2a3340; --fg:#e6edf3; --dim:#8b98a5; --acc:#3fb950; --red:#f85149; --yellow:#d29922; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 "Segoe UI",system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:16px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:16px; margin:0; letter-spacing:.5px; }
+  header .sp { flex:1; }
+  main { padding:18px 20px; max-width:1200px; margin:0 auto; }
+  .cards { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; min-width:120px; }
+  .card b { display:block; font-size:20px; }
+  .card span { color:var(--dim); font-size:12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+  input, button { font:inherit; }
+  input { background:#0b0f14; border:1px solid var(--line); color:var(--fg); border-radius:6px; padding:7px 10px; }
+  input:focus { outline:none; border-color:var(--acc); }
+  button { background:#21262d; border:1px solid var(--line); color:var(--fg); border-radius:6px; padding:7px 12px; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button.pri { background:#238636; border-color:#2ea043; }
+  button.dngr { color:var(--red); }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
+  tr:last-child td { border-bottom:none; }
+  .mono { font-family:Consolas,monospace; font-size:12.5px; }
+  .st-active { color:var(--acc); } .st-expired { color:var(--yellow); } .st-disabled { color:var(--red); }
+  .small { font-size:12px; color:var(--dim); }
+  .box { max-width:340px; margin:90px auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:22px; }
+  .box h2 { margin:0 0 14px; font-size:16px; }
+  .box input { width:100%; margin-bottom:10px; }
+  .box button { width:100%; }
+  .msg { color:var(--yellow); min-height:18px; font-size:12.5px; }
+  .hidden { display:none !important; }
+  .act { display:flex; gap:4px; flex-wrap:wrap; }
+  .act button { padding:3px 7px; font-size:12px; }
+  .sec { margin-top:18px; }
+  .sec h3 { font-size:14px; color:var(--dim); margin:0 0 8px; }
+</style>
+</head>
+<body>
+
+<div class="box" id="loginBox">
+  <h2 id="loginTitle">HWID PANEL — Login</h2>
+  <input id="u" placeholder="username" autocomplete="username">
+  <input type="password" id="pw" placeholder="password" autocomplete="current-password">
+  <button class="pri" onclick="doLogin()">Masuk</button>
+  <div class="msg" id="loginMsg"></div>
+</div>
+
+<div class="box hidden" id="setupBox">
+  <h2>Setup Owner</h2>
+  <div class="small" style="margin-bottom:10px">Belum ada user. Buat akun owner pertama.</div>
+  <input id="su" placeholder="username">
+  <input type="password" id="spw" placeholder="password (min 6)">
+  <button class="pri" onclick="doSetup()">Buat Owner</button>
+  <div class="msg" id="setupMsg"></div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <h1>HWID PANEL <span class="small">— kelola lisensi &amp; expiry</span></h1>
+    <div class="sp"></div>
+    <span class="small" id="who"></span>
+    <button onclick="refreshAll()">Refresh</button>
+    <button onclick="logout()">Logout</button>
+  </header>
+  <main>
+    <div class="cards" id="cards"></div>
+
+    <div class="row">
+      <input id="fHwid" placeholder="HWID (hex 32)" class="mono" style="width:300px">
+      <input id="fDays" type="number" min="0" placeholder="hari" style="width:80px">
+      <input id="fHours" type="number" min="0" placeholder="jam" style="width:80px">
+      <input id="fNote" placeholder="nama pembeli / catatan" style="width:200px">
+      <input id="fPrice" type="number" min="0" placeholder="harga (Rp)" style="width:110px">
+      <button class="pri" onclick="addHwid()">Tambah / Perpanjang</button>
+      <span class="msg" id="addMsg"></span>
+    </div>
+
+    <div class="row">
+      <input id="q" placeholder="cari hwid / catatan..." style="width:260px" oninput="loadHwids()">
+      <span class="small" id="count"></span>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>HWID</th><th>Catatan</th><th>Harga</th><th>Dibuat</th><th>Kedaluwarsa</th>
+          <th>Sisa</th><th>Terakhir cek</th><th>Cek</th><th>Status</th><th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+
+    <div class="row sec">
+      <button onclick="loadTrials()">Muat Trial</button>
+      <button onclick="loadLog()">Muat Log Cek</button>
+    </div>
+    <div id="extra"></div>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = ts => ts ? new Date(ts * 1000).toLocaleString('id-ID', {dateStyle:'short', timeStyle:'short'}) : '—';
+const fmtLeft = s => {
+  if (s === null) return 'permanen';
+  if (s <= 0) return 'habis';
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return (d ? d + 'h ' : '') + (d || h ? h + 'j ' : '') + m + 'm';
+};
+
+async function api(path, opts) {
+  const res = await fetch(path, Object.assign({credentials:'same-origin'}, opts || {}));
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch (e) { data = { raw: text }; }
+  if (res.status === 401) { showLogin(); throw new Error(data.error || 'login dulu'); }
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+const post = (path, obj) => api(path, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(obj)});
+
+function showLogin() { $('loginBox').classList.remove('hidden'); $('setupBox').classList.add('hidden'); $('app').classList.add('hidden'); }
+
+async function doLogin() {
+  try {
+    const d = await post('/api/admin/login', {username: $('u').value.trim(), password: $('pw').value});
+    $('who').textContent = d.username;
+    $('loginMsg').textContent = '';
+    showApp();
+  } catch (e) { $('loginMsg').textContent = e.message; }
+}
+
+async function doSetup() {
+  try {
+    await post('/api/admin/setup', {username: $('su').value.trim(), password: $('spw').value});
+    showApp();
+  } catch (e) { $('setupMsg').textContent = e.message; }
+}
+
+function showApp() {
+  $('loginBox').classList.add('hidden');
+  $('setupBox').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  refreshAll();
+}
+
+async function logout() { await post('/api/admin/logout', {}); location.reload(); }
+
+async function refreshAll() { await Promise.all([loadStats(), loadHwids()]); }
+
+async function loadStats() {
+  const s = await api('/api/admin/stats');
+  $('cards').innerHTML =
+    `<div class="card"><b>${s.total}</b><span>Total HWID</span></div>
+     <div class="card"><b class="st-active">${s.active}</b><span>Aktif</span></div>
+     <div class="card"><b class="st-expired">${s.expired}</b><span>Kedaluwarsa</span></div>
+     <div class="card"><b>${s.trials}</b><span>Trial</span></div>
+     <div class="card"><b>${s.checks}</b><span>Total cek loader</span></div>
+     <div class="card"><b>Rp ${Number(s.revenue).toLocaleString('id-ID')}</b><span>Total penjualan</span></div>`;
+}
+
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+async function loadHwids() {
+  const q = encodeURIComponent($('q').value.trim());
+  const d = await api('/api/admin/hwids' + (q ? '?q=' + q : ''));
+  $('count').textContent = d.hwids.length + ' baris';
+  $('rows').innerHTML = d.hwids.map(h => `
+    <tr>
+      <td class="mono">${h.hwid}</td>
+      <td>${esc(h.note)}</td>
+      <td>${h.price ? 'Rp ' + Number(h.price).toLocaleString('id-ID') : '—'}</td>
+      <td class="small">${fmt(h.created_at)}</td>
+      <td class="small">${h.expires_at ? fmt(h.expires_at) : 'permanen'}</td>
+      <td class="small">${fmtLeft(h.left_seconds)}</td>
+      <td class="small">${h.last_seen_at ? fmt(h.last_seen_at) : '—'}</td>
+      <td class="small">${h.check_count}</td>
+      <td class="st-${h.state}">${h.state}</td>
+      <td><div class="act">
+        <button onclick="extend('${h.hwid}',7)">+7h</button>
+        <button onclick="extend('${h.hwid}',30)">+30h</button>
+        <button onclick="toggle('${h.hwid}')">${h.active ? 'Disable' : 'Enable'}</button>
+        <button class="dngr" onclick="del('${h.hwid}')">Hapus</button>
+      </div></td>
+    </tr>`).join('');
+}
+
+async function addHwid() {
+  try {
+    await post('/api/admin/hwids', {
+      hwid: $('fHwid').value.trim(), days: $('fDays').value || 0, hours: $('fHours').value || 0,
+      note: $('fNote').value, price: $('fPrice').value || 0});
+    $('addMsg').textContent = 'tersimpan';
+    $('fHwid').value = '';
+    setTimeout(() => $('addMsg').textContent = '', 1800);
+    refreshAll();
+  } catch (e) { $('addMsg').textContent = e.message; }
+}
+
+async function extend(hwid, days) { await post('/api/admin/hwids/extend', {hwid, days}); refreshAll(); }
+async function toggle(hwid) { await post('/api/admin/hwids/toggle', {hwid}); refreshAll(); }
+async function del(hwid) { if (!confirm('Hapus ' + hwid + ' ?')) return; await post('/api/admin/hwids/delete', {hwid}); refreshAll(); }
+
+async function loadTrials() {
+  const d = await api('/api/admin/trials');
+  $('extra').innerHTML = '<div class="sec"><h3>Trial</h3><table><thead><tr><th>HWID</th><th>Fingerprint</th><th>IP</th><th>Klaim</th><th>Habis</th></tr></thead><tbody>' +
+    d.trials.map(t => `<tr><td class="mono">${esc(t.hwid)}</td><td class="mono small">${esc(t.fingerprint)}</td><td class="small">${esc(t.ip)}</td><td class="small">${fmt(t.claimed_at)}</td><td class="small">${fmt(t.expires_at)}</td></tr>`).join('') +
+    '</tbody></table></div>';
+}
+
+async function loadLog() {
+  const d = await api('/api/admin/log');
+  $('extra').innerHTML = '<div class="sec"><h3>Log cek loader (100 terakhir)</h3><table><thead><tr><th>Waktu</th><th>HWID</th><th>IP</th><th>Hasil</th></tr></thead><tbody>' +
+    d.log.map(l => `<tr><td class="small">${fmt(l.ts)}</td><td class="mono">${esc(l.hwid)}</td><td class="small">${esc(l.ip)}</td><td class="${l.result === 'ok' ? 'st-active' : 'st-expired'}">${l.result}</td></tr>`).join('') +
+    '</tbody></table></div>';
+}
+
+(async () => {
+  try {
+    const me = await api('/api/admin/me');
+    if (me.user) { $('who').textContent = me.user.username; showApp(); }
+    else if (me.setup) { $('loginBox').classList.add('hidden'); $('setupBox').classList.remove('hidden'); }
+  } catch (e) { /* belum login */ }
+})();
+$('pw').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+$('spw').addEventListener('keydown', e => { if (e.key === 'Enter') doSetup(); });
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
-/node_modules/
-/.env
-/auth
-/auth-wal
-/auth-shm
+node_modules/
+.env
+local.db
+local.db-*
+.vercel/
