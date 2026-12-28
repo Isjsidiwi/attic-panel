@@ -6,10 +6,8 @@
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
-    "dev": "node app.js"
-  },
-  "engines": {
-    "node": "20.x"
+    "dev": "node app.js",
+    "build": "node -e \"console.log('no build step')\""
   },
   "dependencies": {
     "@libsql/client": "^0.17.2",
