@@ -1,0 +1,465 @@
+'use strict';
+
+// Sumatra HWID panel — Vercel serverless entry.
+//
+// The V2 loader (sumatra_1_orig.exe) talks to two endpoints:
+//   POST /api/v2/pb   form `id=<hwid>` -> OK | HWID NOT FOUND | HWID DISABLED |
+//                                          EXPIRED | INVALID HWID
+//   GET  /version.php -> { version, force_update, title, message, url }
+// Everything else here is the admin panel and the trial claim flow.
+
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const fs = require('fs');
+const path = require('path');
+
+const { ensureSchema, all, get, run } = require('../lib/db');
+const auth = require('../lib/auth');
+const hwid = require('../lib/hwid');
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', true);
+app.use(express.urlencoded({ extended: false }));
+app.use(express.json());
+app.use(cookieParser());
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+
+const now = () => Math.floor(Date.now() / 1000);
+const WIB = 7 * 3600;
+const dayStartWib = (t) => Math.floor((t + WIB) / 86400) * 86400 - WIB;
+
+function clientIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (forwarded) return String(forwarded).split(',')[0].trim();
+  return req.ip || (req.socket && req.socket.remoteAddress) || '';
+}
+
+function page(name) {
+  return fs.readFileSync(path.join(__dirname, '..', 'public', name), 'utf8');
+}
+
+// Every handler is async; a throw becomes a 500 instead of a hanging lambda.
+const route = (handler) => (req, res) => {
+  Promise.resolve(handler(req, res)).catch((err) => {
+    console.error('[attic-panel]', err);
+    if (!res.headersSent) res.status(500).json({ error: 'server error' });
+  });
+};
+
+function hwidJson(row, t) {
+  let state = 'active';
+  let left = null;
+  if (row.expires_at != null) {
+    if (row.expires_at > t) left = row.expires_at - t;
+    else {
+      state = 'expired';
+      left = 0;
+    }
+  }
+  if (!row.active) state = 'disabled';
+  return {
+    hwid: row.hwid,
+    note: row.note,
+    price: row.price,
+    created_at: row.created_at,
+    expires_at: row.expires_at,
+    last_seen_at: row.last_seen_at,
+    check_count: row.check_count,
+    active: row.active,
+    state,
+    left_seconds: left
+  };
+}
+
+async function logCheck(hwidValue, ip, t, result) {
+  try {
+    await run('INSERT INTO check_log (hwid, ip, ts, result) VALUES (?,?,?,?)', [hwidValue, ip, t, result]);
+  } catch (err) {
+    console.error('[attic-panel] check_log', err);
+  }
+}
+
+// ------------------------------------------------------------------ loader contract
+
+app.post(
+  '/api/v2/pb',
+  route(async (req, res) => {
+    await ensureSchema();
+    const t = now();
+    const ip = clientIp(req);
+    const body = req.body || {};
+    const id = hwid.normalize(body.id || body.hwid);
+    const answer = (key, result) => {
+      res.type('text/plain; charset=utf-8').send(hwid.ANSWER[key]);
+      return logCheck(id || '?', ip, t, result);
+    };
+
+    if (!id) return answer('invalid', 'bad');
+    const row = await get('SELECT * FROM hwids WHERE hwid = ?', [id]);
+    const state = hwid.verdict(row, t);
+    if (state !== 'ok') return answer(state, state);
+
+    await run('UPDATE hwids SET last_seen_at = ?, check_count = check_count + 1 WHERE hwid = ?', [t, id]);
+    return answer('ok', 'ok');
+  })
+);
+
+app.get('/version.php', (req, res) => {
+  res.json({
+    version: process.env.PANEL_VERSION || '3.1',
+    force_update: false,
+    title: 'Update SMT VIP',
+    message: 'Versi terbaru tersedia.',
+    url: process.env.UPDATE_URL || 'https://api.mtoken.my.id/cdn/sumatra_1.tse'
+  });
+});
+
+// V1 loader helper: it only wants a 32-hex token back.
+app.get(
+  '/api/v1/newpbapi',
+  route(async (req, res) => {
+    await ensureSchema();
+    await logCheck(String(req.query.e || '?').slice(0, 40), clientIp(req), now(), 'v1');
+    res.type('text/plain; charset=utf-8').send(process.env.V1_TOKEN || 'f48a309fdf12ab6bc6dedb95f874b44e');
+  })
+);
+
+// ------------------------------------------------------------------ trial
+
+app.get(
+  '/api/trial/status',
+  route(async (req, res) => {
+    await ensureSchema();
+    const t = now();
+    const fingerprint = String(req.query.fp || '');
+    const row = await get(
+      'SELECT * FROM trials WHERE fingerprint = ? AND claimed_at >= ? ORDER BY claimed_at DESC LIMIT 1',
+      [fingerprint, dayStartWib(t)]
+    );
+    if (!row) return res.json({ status: 'ready' });
+    return res.json({ status: 'used', serial: row.hwid, expires_at: row.expires_at });
+  })
+);
+
+app.post(
+  '/api/trial',
+  route(async (req, res) => {
+    await ensureSchema();
+    const body = req.body || {};
+    const id = hwid.normalize(body.hwid);
+    const fingerprint = String(body.fingerprint || '');
+    const t = now();
+    const ip = clientIp(req);
+    if (!id) return res.status(400).json({ status: 'bad', message: 'HWID tidak valid.' });
+
+    const minutes = Number(process.env.TRIAL_MINUTES || 30);
+    const perIp = Number(process.env.TRIAL_PER_IP_PER_DAY || 2);
+    const day0 = dayStartWib(t);
+
+    const used = await get('SELECT * FROM trials WHERE hwid = ? AND claimed_at >= ?', [id, day0]);
+    if (used) {
+      return res.status(409).json({
+        status: 'used',
+        message: 'Anda sudah mengambil trial hari ini. Trial reset setiap tengah malam WIB.'
+      });
+    }
+    const count = await get('SELECT COUNT(*) AS n FROM trials WHERE ip = ? AND claimed_at >= ?', [ip, day0]);
+    if (Number(count ? count.n : 0) >= perIp) {
+      return res.status(429).json({
+        status: 'ip_limit',
+        message: 'Batas trial harian untuk jaringan ini sudah tercapai.'
+      });
+    }
+
+    const expires = t + minutes * 60;
+    await run(
+      'INSERT OR REPLACE INTO trials (hwid, fingerprint, ip, claimed_at, expires_at) VALUES (?,?,?,?,?)',
+      [id, fingerprint, ip, t, expires]
+    );
+    const existing = await get('SELECT * FROM hwids WHERE hwid = ?', [id]);
+    if (!existing) {
+      await run('INSERT INTO hwids (hwid, note, price, created_at, expires_at, active) VALUES (?,?,?,?,?,1)', [
+        id,
+        'trial',
+        0,
+        t,
+        expires
+      ]);
+    } else if (existing.expires_at == null || existing.expires_at < expires) {
+      await run('UPDATE hwids SET expires_at = ?, active = 1 WHERE hwid = ?', [expires, id]);
+    }
+    return res.json({
+      status: 'ok',
+      message: 'Trial VIP aktif! Silakan jalankan Point Blank.',
+      serial: id,
+      expires_at: expires,
+      next_available_at: day0 + 86400
+    });
+  })
+);
+
+// ------------------------------------------------------------------ admin auth
+
+app.post(
+  '/api/admin/login',
+  route(async (req, res) => {
+    await ensureSchema();
+    const body = req.body || {};
+    const user = await auth.login(body.username, body.password);
+    if (!user) return res.status(401).json({ error: 'username atau password salah' });
+    res.cookie(auth.COOKIE, auth.sign(user), auth.cookieOptions(req));
+    return res.json({ ok: true, username: user.username, role: user.role });
+  })
+);
+
+app.post('/api/admin/logout', (req, res) => {
+  res.clearCookie(auth.COOKIE, { path: '/' });
+  res.json({ ok: true });
+});
+
+app.get(
+  '/api/admin/me',
+  route(async (req, res) => {
+    await ensureSchema();
+    const payload = auth.readToken(req);
+    if (payload) {
+      const user = await get('SELECT id, username, role FROM users WHERE id = ?', [payload.id]);
+      if (user && user.role !== 'reseller') {
+        return res.json({ user: { username: user.username, role: user.role }, setup: false });
+      }
+    }
+    return res.json({ user: null, setup: (await auth.userCount()) === 0 });
+  })
+);
+
+app.post(
+  '/api/admin/setup',
+  route(async (req, res) => {
+    await ensureSchema();
+    const body = req.body || {};
+    try {
+      const user = await auth.createOwner(body.username, body.password);
+      if (!user) return res.status(400).json({ error: 'gagal membuat owner' });
+      res.cookie(auth.COOKIE, auth.sign(user), auth.cookieOptions(req));
+      return res.json({ ok: true, username: user.username });
+    } catch (err) {
+      return res.status(400).json({ error: err.message || 'setup gagal' });
+    }
+  })
+);
+
+// ------------------------------------------------------------------ admin api
+
+app.use('/api/admin', auth.requireAdmin);
+
+app.get(
+  '/api/admin/hwids',
+  route(async (req, res) => {
+    await ensureSchema();
+    const t = now();
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const rows = q
+      ? await all('SELECT * FROM hwids WHERE hwid LIKE ? OR note LIKE ? ORDER BY created_at DESC', [
+          '%' + q + '%',
+          '%' + q + '%'
+        ])
+      : await all('SELECT * FROM hwids ORDER BY created_at DESC');
+    res.json({ now: t, hwids: rows.map((row) => hwidJson(row, t)) });
+  })
+);
+
+app.post(
+  '/api/admin/hwids',
+  route(async (req, res) => {
+    await ensureSchema();
+    const body = req.body || {};
+    const id = hwid.normalize(body.hwid);
+    if (!id) return res.status(400).json({ error: 'hwid tidak valid (hex 8-64)' });
+    const days = Number(body.days || 0);
+    const hours = Number(body.hours || 0);
+    const price = Number(body.price || 0);
+    if (![days, hours, price].every((n) => Number.isFinite(n) && n >= 0)) {
+      return res.status(400).json({ error: 'days/hours/price harus angka >= 0' });
+    }
+    const note = String(body.note || '').slice(0, 120);
+    const t = now();
+    const add = days * 86400 + hours * 3600;
+    const row = await get('SELECT * FROM hwids WHERE hwid = ?', [id]);
+    if (!row) {
+      await run('INSERT INTO hwids (hwid, note, price, created_at, expires_at, active) VALUES (?,?,?,?,?,1)', [
+        id,
+        note,
+        price,
+        t,
+        add > 0 ? t + add : null
+      ]);
+    } else {
+      const base = row.expires_at && row.expires_at > t ? row.expires_at : t;
+      await run('UPDATE hwids SET note = ?, price = ?, expires_at = ?, active = 1 WHERE hwid = ?', [
+        note || row.note,
+        price || row.price,
+        add > 0 ? base + add : row.expires_at,
+        id
+      ]);
+    }
+    res.json({ ok: true });
+  })
+);
+
+app.post(
+  '/api/admin/hwids/extend',
+  route(async (req, res) => {
+    await ensureSchema();
+    const body = req.body || {};
+    const id = hwid.normalize(body.hwid);
+    const days = Number(body.days || 0);
+    if (!id) return res.status(400).json({ error: 'hwid tidak valid' });
+    if (!Number.isFinite(days) || days <= 0) return res.status(400).json({ error: 'days harus > 0' });
+    const t = now();
+    const row = await get('SELECT * FROM hwids WHERE hwid = ?', [id]);
+    if (!row) return res.status(404).json({ error: 'hwid tidak ada' });
+    const base = row.expires_at && row.expires_at > t ? row.expires_at : t;
+    const expires = base + days * 86400;
+    await run('UPDATE hwids SET expires_at = ? WHERE hwid = ?', [expires, id]);
+    res.json({ ok: true, expires_at: expires });
+  })
+);
+
+app.post(
+  '/api/admin/hwids/permanent',
+  route(async (req, res) => {
+    await ensureSchema();
+    const body = req.body || {};
+    const id = hwid.normalize(body.hwid);
+    if (!id) return res.status(400).json({ error: 'hwid tidak valid' });
+    const row = await get('SELECT * FROM hwids WHERE hwid = ?', [id]);
+    if (!row) return res.status(404).json({ error: 'hwid tidak ada' });
+    const permanent = body.permanent === undefined ? true : !!body.permanent;
+    if (permanent) {
+      await run('UPDATE hwids SET expires_at = NULL, active = 1 WHERE hwid = ?', [id]);
+    } else {
+      const days = Number(body.days || 30);
+      if (!Number.isFinite(days) || days <= 0) return res.status(400).json({ error: 'days harus > 0' });
+      await run('UPDATE hwids SET expires_at = ? WHERE hwid = ?', [now() + days * 86400, id]);
+    }
+    res.json({ ok: true, permanent });
+  })
+);
+
+app.post(
+  '/api/admin/hwids/toggle',
+  route(async (req, res) => {
+    await ensureSchema();
+    const id = hwid.normalize((req.body || {}).hwid);
+    if (!id) return res.status(400).json({ error: 'hwid tidak valid' });
+    const row = await get('SELECT active FROM hwids WHERE hwid = ?', [id]);
+    if (!row) return res.status(404).json({ error: 'hwid tidak ada' });
+    const next = row.active ? 0 : 1;
+    await run('UPDATE hwids SET active = ? WHERE hwid = ?', [next, id]);
+    res.json({ ok: true, active: next });
+  })
+);
+
+app.post(
+  '/api/admin/hwids/note',
+  route(async (req, res) => {
+    await ensureSchema();
+    const body = req.body || {};
+    const id = hwid.normalize(body.hwid);
+    if (!id) return res.status(400).json({ error: 'hwid tidak valid' });
+    await run('UPDATE hwids SET note = ? WHERE hwid = ?', [String(body.note || '').slice(0, 120), id]);
+    if (body.price != null && body.price !== '') {
+      const price = Number(body.price);
+      if (Number.isFinite(price) && price >= 0) {
+        await run('UPDATE hwids SET price = ? WHERE hwid = ?', [price, id]);
+      }
+    }
+    res.json({ ok: true });
+  })
+);
+
+app.post(
+  '/api/admin/hwids/delete',
+  route(async (req, res) => {
+    await ensureSchema();
+    const id = hwid.normalize((req.body || {}).hwid);
+    if (!id) return res.status(400).json({ error: 'hwid tidak valid' });
+    await run('DELETE FROM hwids WHERE hwid = ?', [id]);
+    res.json({ ok: true });
+  })
+);
+
+app.post(
+  '/api/admin/password',
+  route(async (req, res) => {
+    await ensureSchema();
+    const body = req.body || {};
+    const user = await auth.login(req.user.username, body.current);
+    if (!user) return res.status(401).json({ error: 'password sekarang salah' });
+    try {
+      await auth.setPassword(req.user.username, body.next);
+    } catch (err) {
+      return res.status(400).json({ error: err.message || 'gagal ganti password' });
+    }
+    res.json({ ok: true });
+  })
+);
+
+app.get(
+  '/api/admin/stats',
+  route(async (req, res) => {
+    await ensureSchema();
+    const t = now();
+    const [total, active, expired, revenue, checks, trials] = await Promise.all([
+      get('SELECT COUNT(*) AS n FROM hwids'),
+      get('SELECT COUNT(*) AS n FROM hwids WHERE active = 1 AND (expires_at IS NULL OR expires_at > ?)', [t]),
+      get('SELECT COUNT(*) AS n FROM hwids WHERE expires_at IS NOT NULL AND expires_at <= ?', [t]),
+      get('SELECT COALESCE(SUM(price), 0) AS s FROM hwids'),
+      get('SELECT COUNT(*) AS n FROM check_log'),
+      get('SELECT COUNT(*) AS n FROM trials')
+    ]);
+    res.json({
+      total: Number(total.n),
+      active: Number(active.n),
+      expired: Number(expired.n),
+      revenue: Number(revenue.s),
+      checks: Number(checks.n),
+      trials: Number(trials.n)
+    });
+  })
+);
+
+app.get(
+  '/api/admin/trials',
+  route(async (req, res) => {
+    await ensureSchema();
+    res.json({ trials: await all('SELECT * FROM trials ORDER BY claimed_at DESC LIMIT 200') });
+  })
+);
+
+app.get(
+  '/api/admin/log',
+  route(async (req, res) => {
+    await ensureSchema();
+    let limit = Number(req.query.limit || 100);
+    if (!Number.isFinite(limit) || limit < 1) limit = 100;
+    limit = Math.min(Math.floor(limit), 500);
+    res.json({ log: await all('SELECT * FROM check_log ORDER BY id DESC LIMIT ?', [limit]) });
+  })
+);
+
+// ------------------------------------------------------------------ pages
+
+app.get('/', (req, res) => res.type('html').send(page('index.html')));
+app.get('/admin', (req, res) => res.type('html').send(page('admin.html')));
+app.get('/login', (req, res) => res.redirect('/admin'));
+
+app.use((req, res) => res.status(404).json({ error: 'not found' }));
+
+module.exports = app;

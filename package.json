@@ -1,12 +1,12 @@
 {
   "name": "attic-panel",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "HWID license panel for Sumatra (Vercel + Turso)",
-  "main": "app.js",
+  "description": "Sumatra HWID validation panel (Vercel + Turso)",
+  "main": "api/index.js",
   "scripts": {
-    "start": "node app.js",
-    "dev": "node app.js",
+    "dev": "node dev.js",
+    "start": "node dev.js",
     "build": "node -e \"console.log('no build step')\""
   },
   "dependencies": {
