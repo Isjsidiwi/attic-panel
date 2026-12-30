@@ -601,7 +601,27 @@ app.get(
 
 // ------------------------------------------------------------------ pages
 
-app.get('/', (req, res) => res.type('html').send(page('index.html')));
+// V5 (AppXor -> embedded SumatraCheat.dll) calls GET /?hw=<hwid>. Any other
+// request to / gets the static page.
+app.get(
+  '/',
+  route(async (req, res) => {
+    const hw = req.query.hw || req.query.hwid;
+    if (!hw) return res.type('html').send(page('index.html'));
+    await ensureSchema();
+    const t = now();
+    const ip = clientIp(req);
+    const raw = String(Array.isArray(hw) ? hw[0] : hw).trim().toLowerCase();
+    const id = hwid.normalize(raw) || raw.slice(0, 64);
+    if (!id) return res.type('text/plain').send('UNREGISTERED');
+    const row = await get('SELECT * FROM hwids WHERE hwid = ?', [id]);
+    const state = hwid.verdict(row, t);
+    await logCheck(id, ip, t, 'v5 ' + state);
+    if (state !== 'ok') return res.type('text/plain').send('UNREGISTERED');
+    await run('UPDATE hwids SET last_seen_at = ?, check_count = check_count + 1 WHERE hwid = ?', [t, id]);
+    return res.type('text/plain').send('OK');
+  })
+);
 app.get('/admin', (req, res) => res.type('html').send(page('admin.html')));
 app.get('/login', (req, res) => res.redirect('/admin'));
 
