@@ -160,6 +160,61 @@ app.get('/cdn/sumatra_1.tse', (req, res) => {
 
 app.get('/auth/member/login', (req, res) => res.redirect('/'));
 
+// ------------------------------------------------------------------ V1 (Simple/Hard) + V3 payloads
+
+// The V1 loaders (Simple -> /v1s, Hard -> /v1h) and the V3 chain (Loaderv3 ->
+// /v3x/...exe.php -> /v3p/...dll.php) fetch these from the panel now. The
+// original host answers without Last-Modified (the V1 loader aborts on error
+// 12150), so the header is set here.
+const STATIC_PAYLOADS = {
+  '/v1s/form/font/x/smt/a1s.php': 'v1/a1s.php.bin',
+  '/v1h/form/font/x/smt/a1.php': 'v1/a1.php.bin',
+  '/v1h/form/font/x/utf/a1.php': 'v1/utf_a1.php.bin',
+  '/v3x/PointB/Sumatra/exe.php': 'v3/exe.php.bin',
+  '/v3p/PointB/Sumatra/dll.php': 'v3/dll.php.bin'
+};
+
+for (const [routePath, rel] of Object.entries(STATIC_PAYLOADS)) {
+  app.get(routePath, (req, res) => {
+    const file = path.join(PAYLOAD_DIR, rel);
+    if (!fs.existsSync(file)) return res.status(404).end();
+    res.set('Last-Modified', new Date().toUTCString());
+    res.set('Content-Type', 'application/octet-stream');
+    return res.send(fs.readFileSync(file));
+  });
+}
+
+// V1 status probes: the original server answers 200 with an empty body.
+for (const statusPath of ['/check/status2.php', '/check/status.php']) {
+  app.get(statusPath, (req, res) => {
+    res.set('Last-Modified', new Date().toUTCString());
+    res.type('text/plain').send('');
+  });
+}
+
+// ------------------------------------------------------------------ V3 HWID check
+
+// GET /api/v3/pb?x1=<hwid> — the 64 KB V3 loader base64-decodes the body and
+// requires the first ';'-separated field to be "ZPT" (else "response error").
+app.get(
+  '/api/v3/pb',
+  route(async (req, res) => {
+    await ensureSchema();
+    const t = now();
+    const ip = clientIp(req);
+    const raw = String(req.query.x1 || req.query.hwid || '').trim().toLowerCase();
+    const id = hwid.normalize(raw) || (raw ? raw.slice(0, 64) : null);
+    if (!id) return res.type('text/plain').send('INVALID HWID');
+    const row = await get('SELECT * FROM hwids WHERE hwid = ?', [id]);
+    const state = hwid.verdict(row, t);
+    await logCheck(id, ip, t, 'v3 ' + state);
+    if (state !== 'ok') return res.type('text/plain').send('NOT REGISTERED');
+    await run('UPDATE hwids SET last_seen_at = ?, check_count = check_count + 1 WHERE hwid = ?', [t, id]);
+    const decoded = 'ZPT;OK;OK';
+    return res.type('text/plain').send(Buffer.from(decoded, 'utf8').toString('base64'));
+  })
+);
+
 // ------------------------------------------------------------------ loader contract
 
 app.post(
