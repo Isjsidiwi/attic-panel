@@ -617,9 +617,11 @@ app.get(
     const row = await get('SELECT * FROM hwids WHERE hwid = ?', [id]);
     const state = hwid.verdict(row, t);
     await logCheck(id, ip, t, 'v5 ' + state);
-    if (state !== 'ok') return res.type('text/plain').send('UNREGISTERED');
+    if (state !== 'ok') return res.type('text/plain').send('TIDAK TERDAFTAR');
     await run('UPDATE hwids SET last_seen_at = ?, check_count = check_count + 1 WHERE hwid = ?', [t, id]);
-    return res.type('text/plain').send('OK');
+    // The DLL compares the body byte-for-byte with "Aktif" (strcmp) before it
+    // keeps running; anything else pops "TIDAK TERDAFTAR" and ExitProcess(0).
+    return res.type('text/plain').send('Aktif');
   })
 );
 app.get('/admin', (req, res) => res.type('html').send(page('admin.html')));
