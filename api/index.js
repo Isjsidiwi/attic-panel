@@ -194,6 +194,21 @@ for (const statusPath of ['/check/status2.php', '/check/status.php']) {
 
 // ------------------------------------------------------------------ V3 HWID check
 
+// V3 response encoding: the loader decodes with a 62-char base64-style
+// alphabet (strchr into a 62-char table, 6 bits per char, 4 chars -> 3 bytes).
+// The table order matches the literal at 0x40b6e0 in the V3 payload.
+const V3_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+function v3Encode(text) {
+  const b = Buffer.from(text, 'utf8');
+  let out = '';
+  for (let i = 0; i < b.length; i += 3) {
+    const x = (b[i] << 16) | ((b[i + 1] || 0) << 8) | (b[i + 2] || 0);
+    for (const shift of [18, 12, 6, 0]) out += V3_ALPHABET[(x >> shift) & 63];
+  }
+  return out;
+}
+
 // GET /api/v3/pb?x1=<hwid> — the 64 KB V3 loader base64-decodes the body and
 // requires the first ';'-separated field to be "ZPT" (else "response error").
 app.get(
@@ -211,7 +226,7 @@ app.get(
     if (state !== 'ok') return res.type('text/plain').send('NOT REGISTERED');
     await run('UPDATE hwids SET last_seen_at = ?, check_count = check_count + 1 WHERE hwid = ?', [t, id]);
     const decoded = 'ZPT;OK;OK';
-    return res.type('text/plain').send(Buffer.from(decoded, 'utf8').toString('base64'));
+    return res.type('text/plain').send(v3Encode(decoded));
   })
 );
 
