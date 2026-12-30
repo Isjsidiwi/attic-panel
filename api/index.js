@@ -85,6 +85,81 @@ async function logCheck(hwidValue, ip, t, result) {
   }
 }
 
+// ------------------------------------------------------------------ launcher (Sumatracit V2.0.1)
+
+// The launcher exe (Sumatracit V2.0.1.exe) in the wild was pointed at
+// api.sumatra.biz.id + the self-order IP; the patched build talks to this
+// panel instead (same string lengths: "api.sumatra.biz.id" -> "qyz.vercel.app/api",
+// "147.93.154.157" -> "qyz.vercel.app"). These three routes are what it needs.
+
+const PAYLOAD_DIR = path.join(__dirname, '..', 'public', 'payloads');
+
+app.get(
+  '/api/update.json',
+  route(async (req, res) => {
+    res.json({
+      version: process.env.CLIENT_VERSION || '2.0.1',
+      title: 'Sumatracit V2.0.1',
+      release_date: '31 Desember 2026',
+      file_size: '-',
+      mandatory: false,
+      download_url: '',
+      changelog: []
+    });
+  })
+);
+
+// Status per versi (V1..V5). The launcher scrapes every
+//   <span class="...badge...">PB Zepetto Versi <n> - <status></span>
+// and maps bg-success/safe/online -> aman (0), bg-warning/warn/update -> 1,
+// bg-danger/bg-secondary/maint/offline -> 2 (maintenance).
+app.get('/self-order', (req, res) => {
+  const rows = [1, 2, 3, 4, 5]
+    .map((n) => `<span class="badge bg-success">PB Zepetto Versi ${n} - Aman</span>`)
+    .join('\n');
+  res
+    .type('html')
+    .send(
+      '<!doctype html><html><head><meta charset="utf-8">' +
+        '<title>VIP Sumatra - Self-Order</title></head><body>\n' +
+        rows +
+        '\n</body></html>'
+    );
+});
+
+// Payloads the launcher installs into %LOCALAPPDATA%\NetCache\mN. Files kept in
+// public/payloads are served from the repo (the V2 loader there is the patched
+// one: HWID + version checks hit this panel); anything else is proxied to the
+// original CDN so the other slots keep working.
+app.get(
+  '/api/download/:folder/:file',
+  route(async (req, res) => {
+    const folder = String(req.params.folder || '').replace(/[^a-z0-9]/gi, '');
+    const file = String(req.params.file || '').replace(/[^a-z0-9._-]/gi, '');
+    if (!folder || !file) return res.status(400).json({ error: 'bad path' });
+    const local = path.join(PAYLOAD_DIR, folder, file);
+    if (local.startsWith(PAYLOAD_DIR) && fs.existsSync(local)) {
+      res.setHeader('Content-Type', 'application/octet-stream');
+      return res.send(fs.readFileSync(local));
+    }
+    const upstream = await fetch(`https://api.sumatra.biz.id/download/${folder}/${file}`);
+    if (!upstream.ok) return res.status(upstream.status).end();
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type', 'application/octet-stream');
+    return res.send(buf);
+  })
+);
+
+// The .tse the V2 loaders pull after a version check (see /version.php `url`).
+app.get('/cdn/sumatra_1.tse', (req, res) => {
+  const file = path.join(PAYLOAD_DIR, 'sumatra_1.tse');
+  if (!fs.existsSync(file)) return res.status(404).end();
+  res.setHeader('Content-Type', 'application/octet-stream');
+  return res.send(fs.readFileSync(file));
+});
+
+app.get('/auth/member/login', (req, res) => res.redirect('/'));
+
 // ------------------------------------------------------------------ loader contract
 
 app.post(
@@ -113,10 +188,10 @@ app.post(
 app.get('/version.php', (req, res) => {
   res.json({
     version: process.env.PANEL_VERSION || '3.1',
-    force_update: false,
+    force_update: true,
     title: 'Update SMT VIP',
-    message: 'Versi terbaru tersedia.',
-    url: process.env.UPDATE_URL || 'https://api.mtoken.my.id/cdn/sumatra_1.tse'
+    message: 'Versi baru SMT VIP sudah tersedia.',
+    url: process.env.UPDATE_URL || 'https://qyz.vercel.app/cdn/sumatra_1.tse'
   });
 });
 
