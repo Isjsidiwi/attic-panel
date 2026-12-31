@@ -276,7 +276,7 @@ app.get(
     res.set('Content-Type', 'text/html; charset=UTF-8');
     res.set('Cache-Control', 'no-cache, private');
     res.set('Access-Control-Allow-Origin', '*');
-    res.send(process.env.V1_TOKEN || 'aa0ff100a97cb5f7609df631a2890408');
+    res.send(process.env.V1_TOKEN || 'aktif');
   })
 );
 
