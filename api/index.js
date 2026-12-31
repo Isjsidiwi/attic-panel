@@ -271,7 +271,12 @@ app.get(
   route(async (req, res) => {
     await ensureSchema();
     await logCheck(String(req.query.e || '?').slice(0, 40), clientIp(req), now(), 'v1');
-    res.type('text/plain; charset=utf-8').send(process.env.V1_TOKEN || 'f48a309fdf12ab6bc6dedb95f874b44e');
+    // Mimic the original server's response shape (HAR 28/12): text/html + CORS
+    // + no-cache; the DLL may look at the headers, not just the body.
+    res.set('Content-Type', 'text/html; charset=UTF-8');
+    res.set('Cache-Control', 'no-cache, private');
+    res.set('Access-Control-Allow-Origin', '*');
+    res.send(process.env.V1_TOKEN || 'd4df7daa61adfe86b28d330e4a02dbfb');
   })
 );
 
