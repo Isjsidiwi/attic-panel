@@ -4,38 +4,45 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MIYAKO PREMIUM — PBWEB Mod Panel</title>
+<link rel="stylesheet" href="/fx/fx.css">
+<script>document.documentElement.classList.add('fx');</script>
 <style>
   :root{--gold:#d4af37;--gold2:#ffd27a;--bg:#0c0f16;--bg2:#121622;--line:rgba(212,175,55,.25);--txt:#e6edf3;--mut:#94a3b8}
   *{box-sizing:border-box}
   body{margin:0;font:14px/1.6 system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--txt)}
   header{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;background:var(--bg2);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:9}
   .brand{display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:1px;color:var(--gold2)}
-  .brand .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#2a3548,#121622);border:1.5px solid var(--gold);display:grid;place-items:center;color:#fff;font-weight:900;font-size:15px;text-shadow:0 1px 3px #000}
-  nav a{color:var(--mut);text-decoration:none;margin-left:18px;font-size:13px}
+  .brand .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#2a3548,#121622);border:1.5px solid var(--gold);display:grid;place-items:center;color:#fff;font-weight:900;font-size:15px;text-shadow:0 1px 3px #000;transition:box-shadow .3s ease,transform .3s ease}
+  .brand:hover .logo{box-shadow:0 0 18px rgba(212,175,55,.45)}
+  nav a{color:var(--mut);text-decoration:none;margin-left:18px;font-size:13px;position:relative;transition:color .2s ease}
+  nav a::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:1px;background:var(--gold2);transform:scaleX(0);transform-origin:0 50%;transition:transform .25s ease}
   nav a:hover{color:var(--gold2)}
+  nav a:hover::after{transform:scaleX(1)}
   .wrap{max-width:1080px;margin:0 auto;padding:30px 18px 60px}
   .hero{text-align:center;padding:48px 10px 30px}
   .hero h1{font-size:clamp(26px,5vw,42px);margin:0 0 8px;letter-spacing:2px;color:var(--gold2);text-shadow:0 2px 12px rgba(212,175,55,.25)}
   .hero p{color:var(--mut);margin:0 auto 20px;max-width:560px}
   .pill{display:inline-block;padding:4px 14px;border:1px solid var(--line);border-radius:99px;color:var(--gold2);font-size:12px;letter-spacing:1px;background:rgba(212,175,55,.07);margin-bottom:14px}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:26px}
-  .card{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:16px;transition:border-color .3s ease,box-shadow .3s ease}
+  .card:hover{border-color:rgba(212,175,55,.5);box-shadow:0 12px 34px rgba(0,0,0,.35)}
   .card h3{margin:0 0 6px;color:var(--gold2);font-size:15px}
   .card p{margin:0;color:var(--mut);font-size:13px}
   .steps{counter-reset:st;margin-top:10px}
   .steps .card{position:relative;padding-left:56px}
   .steps .card::before{counter-increment:st;content:counter(st);position:absolute;left:16px;top:16px;width:26px;height:26px;border-radius:50%;background:var(--gold);color:#000;font-weight:900;display:grid;place-items:center}
-  a.btn,button.btn{display:inline-block;padding:11px 22px;border-radius:8px;border:1.5px solid var(--gold);background:linear-gradient(180deg,#1e2533,#0f141d);color:var(--gold2);font-weight:800;letter-spacing:.8px;cursor:pointer;text-decoration:none;font-size:13px}
-  a.btn:hover{border-color:#ffe6a0;transform:translateY(-1px)}
+  a.btn,button.btn{display:inline-block;padding:11px 22px;border-radius:8px;border:1.5px solid var(--gold);background:linear-gradient(180deg,#1e2533,#0f141d);color:var(--gold2);font-weight:800;letter-spacing:.8px;cursor:pointer;text-decoration:none;font-size:13px;box-shadow:0 8px 22px rgba(0,0,0,.35)}
+  a.btn:hover{border-color:#ffe6a0;box-shadow:0 10px 30px rgba(212,175,55,.22)}
   table{width:100%;border-collapse:collapse;font-size:13px}
   td{padding:7px 4px;border-bottom:1px solid #1f2735}
   td:last-child{text-align:right;color:var(--mut)}
   code{background:#121722;border:1px solid #1f2735;border-radius:5px;padding:1px 6px;font-size:12px;color:#ffd27a}
   footer{margin-top:40px;padding:16px;text-align:center;color:#55607a;font-size:12px;border-top:1px solid var(--line)}
+  @media (prefers-reduced-motion: reduce){*{transition:none !important}}
 </style>
 </head>
 <body>
-<header>
+<header class="site-header">
   <div class="brand"><div class="logo">M</div> MIYAKO PREMIUM</div>
   <nav>
     <a href="#fitur">Fitur</a>
@@ -45,33 +52,33 @@
   </nav>
 </header>
 <div class="wrap">
-  <div class="hero">
+  <div class="hero" data-reveal>
     <div class="pill">PBWEB MOD • VERSI 3.0</div>
     <h1>MIYAKO PREMIUM</h1>
     <p>Mod menu Point Blank Web (pbmobile.app) — POV circle aimbot, ESP box &amp; bone, tracer, full toggles. Panel lisensi: qyz.vercel.app.</p>
-    <a class="btn" href="/miyako.user.js" download>⬇ Download miyako.user.js</a>
+    <a class="btn" href="/miyako.user.js" download data-magnetic="0.28">⬇ Download miyako.user.js</a>
   </div>
 
-  <h2 id="fitur">Fitur</h2>
+  <h2 id="fitur" data-reveal>Fitur</h2>
   <div class="grid">
-    <div class="card"><h3>POV Circle Aimbot</h3><p>Lock target yang masuk lingkaran POV — radius atur dari slider. Wajib LOS (kelihatan).</p></div>
-    <div class="card"><h3>Enemy ESP</h3><p>Kotak penanda musuh + HP, jarak, dan tim. Update per frame.</p></div>
-    <div class="card"><h3>Bone ESP</h3><p>Kerangka tulang musuh (range 60m) — posisi presisi walau behind wall.</p></div>
-    <div class="card"><h3>ESP Tracer</h3><p>Garis dari posisi kamu ke tiap musuh — cepat nemu posisi tembakan.</p></div>
-    <div class="card"><h3>Panel Drag</h3><p>Menu bisa diserap (drag), tab AIM/ESP/PLAYER/MISC, auto save posisi &amp; setting.</p></div>
-    <div class="card"><h3>License Anti-Tamper</h3><p>Token + signature SHA-256 (key|hwid|exp|salt) — cache lokal diubah = auto logout.</p></div>
+    <div class="card spot" data-reveal><h3>POV Circle Aimbot</h3><p>Lock target yang masuk lingkaran POV — radius atur dari slider. Wajib LOS (kelihatan).</p></div>
+    <div class="card spot" data-reveal><h3>Enemy ESP</h3><p>Kotak penanda musuh + HP, jarak, dan tim. Update per frame.</p></div>
+    <div class="card spot" data-reveal><h3>Bone ESP</h3><p>Kerangka tulang musuh (range 60m) — posisi presisi walau behind wall.</p></div>
+    <div class="card spot" data-reveal><h3>ESP Tracer</h3><p>Garis dari posisi kamu ke tiap musuh — cepat nemu posisi tembakan.</p></div>
+    <div class="card spot" data-reveal><h3>Panel Drag</h3><p>Menu bisa diserap (drag), tab AIM/ESP/PLAYER/MISC, auto save posisi &amp; setting.</p></div>
+    <div class="card spot" data-reveal><h3>License Anti-Tamper</h3><p>Token + signature SHA-256 (key|hwid|exp|salt) — cache lokal diubah = auto logout.</p></div>
   </div>
 
-  <h2 id="pasang" style="margin-top:34px">Cara Pasang</h2>
+  <h2 id="pasang" style="margin-top:34px" data-reveal>Cara Pasang</h2>
   <div class="steps">
-    <div class="card"><b>Pasang extension</b><p>Install user-script manager (Tampermonkey/Violentmonkey) di browser HP/PC kamu.</p></div>
-    <div class="card"><b>Import script</b><p>Download <code>miyako.user.js</code> dari tombol di atas → buka file → Tampermonkey akan menawarkan install. Atau lewat dashboard ekstensi NOVA: Impor .user.js.</p></div>
-    <div class="card"><b>Buka PBMobile</b><p>Masuk <code>pbmobile.app</code> — mod otomatis terinject (document-start). Masukkan Member Key dari panel.</p></div>
-    <div class="card"><b>Aktifkan fitur</b><p>Tekan tombol panel → tab AIM/ESP → toggle sesuai selera. Hide/Show: INSERT atau tombol panel.</p></div>
+    <div class="card spot" data-reveal><b>Pasang extension</b><p>Install user-script manager (Tampermonkey/Violentmonkey) di browser HP/PC kamu.</p></div>
+    <div class="card spot" data-reveal><b>Import script</b><p>Download <code>miyako.user.js</code> dari tombol di atas → buka file → Tampermonkey akan menawarkan install. Atau lewat dashboard ekstensi NOVA: Impor .user.js.</p></div>
+    <div class="card spot" data-reveal><b>Buka PBMobile</b><p>Masuk <code>pbmobile.app</code> — mod otomatis terinject (document-start). Masukkan Member Key dari panel.</p></div>
+    <div class="card spot" data-reveal><b>Aktifkan fitur</b><p>Tekan tombol panel → tab AIM/ESP → toggle sesuai selera. Hide/Show: INSERT atau tombol panel.</p></div>
   </div>
 
-  <h2 style="margin-top:34px">Endpoint</h2>
-  <div class="card">
+  <h2 style="margin-top:34px" data-reveal>Endpoint</h2>
+  <div class="card spot" data-reveal>
     <table>
       <tr><td>Auth (userscript)</td><td><code>POST /api/nova/auth</code></td></tr>
       <tr><td>Sumatra V2 loader</td><td><code>POST /api/v2/pb</code></td></tr>
@@ -83,5 +90,6 @@
   </div>
 </div>
 <footer>MIYAKO PREMIUM • panel qyz.vercel.app • <a href="/admin" style="color:#55607a">admin</a></footer>
+<script src="/fx/fx.js" defer></script>
 </body>
 </html>

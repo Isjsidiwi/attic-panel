@@ -533,7 +533,8 @@ app.post(
     const body = req.body || {};
     const user = await auth.login(body.username, body.password);
     if (!user) return res.status(401).json({ error: 'username atau password salah' });
-    res.cookie(auth.COOKIE, auth.sign(user), auth.cookieOptions(req));
+    const remember = body.remember === true || body.remember === 'true' || body.remember === 1;
+    res.cookie(auth.COOKIE, auth.sign(user, remember), auth.cookieOptions(req, remember));
     return res.json({ ok: true, username: user.username, role: user.role });
   })
 );
@@ -799,8 +800,28 @@ app.get(
     return res.type('text/plain').send('Aktif');
   })
 );
-app.get('/admin', (req, res) => res.type('html').send(page('admin.html')));
-app.get('/login', (req, res) => res.redirect('/admin'));
+app.get('/admin', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.type('html').send(page('admin.html'));
+});
+
+// Login / daftar: React + Vite build (web/ -> public/admin-app). Served for
+// both /login and /register; the SPA switches between the two cards itself.
+const ADMIN_APP = path.join(__dirname, '..', 'public', 'admin-app');
+app.use('/admin-app', express.static(ADMIN_APP, { index: false, maxAge: '1h' }));
+app.use('/fx', express.static(path.join(__dirname, '..', 'public', 'fx'), { maxAge: '1h' }));
+app.get('/bg.jpg', (req, res) => {
+  const file = path.join(__dirname, '..', 'public', 'bg.jpg');
+  if (!fs.existsSync(file)) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=86400');
+  return res.sendFile(file);
+});
+for (const p of ['/login', '/register']) {
+  app.get(p, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.type('html').send(page('admin-app/index.html'));
+  });
+}
 
 // The MIYAKO userscript + its download link on the landing page.
 app.get('/miyako.user.js', (req, res) => {

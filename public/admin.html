@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panel HWID</title>
+<link rel="stylesheet" href="/fx/fx.css">
+<script>document.documentElement.classList.add('fx');</script>
 <style>
   :root {
     --bg: #0b0e14; --panel: #121722; --line: #1f2735; --text: #d7dee9;
@@ -13,7 +15,8 @@
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   a { color: var(--accent); }
   .wrap { max-width: 1180px; margin: 0 auto; padding: 22px 18px 60px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 22px;
+           background: rgba(11, 14, 20, 0.86); border-bottom: 1px solid var(--line); }
   h1 { font-size: 17px; margin: 0; letter-spacing: .04em; text-transform: uppercase; }
   h2 { font-size: 13px; margin: 0 0 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
@@ -54,26 +57,15 @@
 </style>
 </head>
 <body>
+<header class="site-header">
+  <h1>Panel HWID</h1>
+  <div id="who" class="muted"></div>
+</header>
+
 <div class="wrap">
-  <header>
-    <h1>Panel HWID</h1>
-    <div id="who" class="muted"></div>
-  </header>
-
-  <!-- login / setup -->
-  <section id="gate" class="card hidden">
-    <h2 id="gate-title">Login</h2>
-    <div class="row">
-      <div style="flex:1 1 180px"><label>Username</label><input id="gate-user" autocomplete="username"></div>
-      <div style="flex:1 1 180px"><label>Password</label><input id="gate-pass" type="password" autocomplete="current-password"></div>
-      <button class="primary" id="gate-go">Masuk</button>
-    </div>
-    <p id="gate-msg" class="muted" style="margin-bottom:0"></p>
-  </section>
-
-  <!-- dashboard -->
+  <!-- dashboard (login / daftar ada di /login) -->
   <section id="app" class="hidden">
-    <div class="card">
+    <div class="card spot" data-reveal>
       <div class="stats" id="stats"></div>
     </div>
 
@@ -86,7 +78,7 @@
     </div>
 
     <div id="tab-hwid">
-      <div class="card">
+      <div class="card spot" data-reveal>
         <h2>Tambah / perpanjang HWID</h2>
         <div class="row">
           <div style="flex:2 1 260px"><label>HWID (hex 8-64)</label><input id="add-hwid" class="mono"></div>
@@ -94,28 +86,28 @@
           <div style="flex:1 1 90px"><label>Jam</label><input id="add-hours" type="number" min="0" value="0"></div>
           <div style="flex:1 1 90px"><label>Harga</label><input id="add-price" type="number" min="0" value="0"></div>
           <div style="flex:2 1 200px"><label>Catatan</label><input id="add-note"></div>
-          <button class="primary" id="add-go">Simpan</button>
+          <button class="primary" id="add-go" data-magnetic="0.25">Simpan</button>
         </div>
       </div>
 
-      <div class="card">
+      <div class="card spot" data-reveal>
         <div class="row" style="margin-bottom:10px">
           <div style="flex:1 1 240px"><label>Cari HWID / catatan</label><input id="search"></div>
-          <button id="refresh">Muat ulang</button>
+          <button id="refresh" data-magnetic="0.25">Muat ulang</button>
         </div>
         <div class="scroll"><table id="hwid-table"></table></div>
       </div>
     </div>
 
-    <div id="tab-trial" class="hidden"><div class="card"><h2>Trial</h2><div class="scroll"><table id="trial-table"></table></div></div></div>
-    <div id="tab-log" class="hidden"><div class="card"><h2>Log cek loader</h2><div class="scroll"><table id="log-table"></table></div></div></div>
+    <div id="tab-trial" class="hidden"><div class="card spot" data-reveal><h2>Trial</h2><div class="scroll"><table id="trial-table"></table></div></div></div>
+    <div id="tab-log" class="hidden"><div class="card spot" data-reveal><h2>Log cek loader</h2><div class="scroll"><table id="log-table"></table></div></div></div>
 
     <div id="tab-pass" class="hidden">
-      <div class="card" style="max-width:420px">
+      <div class="card spot" data-reveal style="max-width:420px">
         <h2>Ganti password</h2>
         <label>Password sekarang</label><input id="pw-cur" type="password">
         <label style="margin-top:10px">Password baru</label><input id="pw-new" type="password">
-        <div style="margin-top:12px"><button class="primary" id="pw-go">Ganti</button></div>
+        <div style="margin-top:12px"><button class="primary" id="pw-go" data-magnetic="0.25">Ganti</button></div>
       </div>
     </div>
   </section>
@@ -156,7 +148,7 @@ async function api(path, opts) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch (e) { data = { raw: text }; }
   if (!res.ok) {
-    if (res.status === 401) { showGate(); }
+    if (res.status === 401) { window.location.replace('/login'); }
     throw new Error((data && (data.error || data.message)) || ('HTTP ' + res.status));
   }
   return data;
@@ -167,45 +159,20 @@ let me = null;
 async function boot() {
   const info = await api('/api/admin/me');
   me = info.user;
-  if (me) {
-    showApp();
-  } else {
-    showGate(info.setup);
-  }
-}
-
-function showGate(setup) {
-  $('app').classList.add('hidden');
-  $('gate').classList.remove('hidden');
-  $('who').textContent = '';
-  $('gate-title').textContent = setup ? 'Setup owner' : 'Login';
-  $('gate-msg').textContent = setup ? 'Tabel users kosong — buat owner pertama.' : '';
+  if (!me) { window.location.replace(info.setup ? '/register' : '/login'); return; }
+  showApp();
 }
 
 function showApp() {
-  $('gate').classList.add('hidden');
   $('app').classList.remove('hidden');
   $('who').textContent = me ? (me.username + ' · ' + me.role) : '';
   loadAll();
 }
 
-$('gate-go').onclick = async () => {
-  const setup = $('gate-title').textContent.startsWith('Setup');
-  try {
-    await api(setup ? '/api/admin/setup' : '/api/admin/login', {
-      method: 'POST',
-      body: JSON.stringify({ username: $('gate-user').value, password: $('gate-pass').value })
-    });
-    await boot();
-  } catch (err) {
-    $('gate-msg').textContent = err.message;
-  }
-};
-
 $('logout').onclick = async () => {
   await api('/api/admin/logout', { method: 'POST' });
   me = null;
-  showGate(false);
+  window.location.replace('/login');
 };
 
 document.querySelectorAll('.tabs button[data-tab]').forEach((btn) => {
@@ -333,7 +300,8 @@ $('pw-go').onclick = async () => {
   } catch (err) { toast(err.message); }
 };
 
-boot().catch((err) => { $('gate').classList.remove('hidden'); $('gate-msg').textContent = err.message; });
+boot().catch((err) => { toast(err.message); });
 </script>
+<script src="/fx/fx.js" defer></script>
 </body>
 </html>

@@ -37,10 +37,38 @@ Cuma `OK` yang bikin loader lanjut ke injeksi; balasan lain bikin loader berhent
 ## Admin
 
 `https://qyz.vercel.app/admin` — login pakai tabel `users` (bcrypt + cookie JWT `_token`).
-Kalau tabel `users` kosong, halaman admin nampilin form setup owner.
+Kalau tabel `users` kosong, `/admin` melempar ke `/register` (form Daftar = setup owner pertama).
+
+Halaman login/daftar ada di `/login` dan `/register` (React + Vite, build di `public/admin-app`),
+dashboard di `/admin` (`public/admin.html`).
 
 Fitur: tambah/perpanjang HWID (hari + jam), harga, catatan, enable/disable, hapus, cari,
 daftar trial, log cek loader, total penjualan, ganti password.
+
+### UI Login / Daftar
+
+- Kartu glass 480x440, sudut kiri-atas + kanan-bawah dipotong diagonal 92px, dua serpihan
+  segitiga (kaki 70px, radius 12px) mengambang di tiap potongan.
+- Tilt 3D mengikuti mouse (maks 4°, perspective 1200px), garis cahaya berjalan 6 detik
+  per putaran di border.
+- Transisi Sign Up / Sign In 1,3 detik: form blur-out -> serpihan menyatu jadi kotak 80px ->
+  cincin biru memancar -> serpihan kembali ke sudut -> form baru muncul bertahap (stagger 60ms).
+- Login: `POST /api/admin/login` `{username, password, remember}` (remember = cookie 30 hari).
+- Daftar: `POST /api/admin/setup` `{username, password}` — hanya berhasil kalau tabel `users`
+  masih kosong (owner pertama). Setelah owner ada, pendaftaran ditolak oleh server.
+- Google / Apple hanya tombol UI (belum ada OAuth).
+
+Build ulang UI: `npm run build:web` (source di `web/`, hasil ke `public/admin-app/`, ikut di-commit
+supaya Vercel tidak perlu build step).
+
+### Efek halaman (landing + dashboard)
+
+`public/fx/fx.js` + `public/fx/fx.css`:
+
+- `data-magnetic` — tombol/tautan yang tertarik ke arah kursor.
+- `.spot` — kartu dengan spotlight radial yang mengikuti pointer.
+- `data-reveal` — fade/slide masuk saat pertama ter-scroll ke viewport.
+- `.site-header` — header sticky yang berubah kaca + progress bar setelah scroll.
 
 ## Kontrak launcher `Sumatracit V2.0.1.exe` (versi yang sudah dipatch)
 
@@ -94,7 +122,8 @@ api/index.js     express app — semua route (serverless entry)
 lib/db.js        client Turso + schema
 lib/auth.js      login / JWT cookie / bcrypt
 lib/hwid.js      normalisasi + aturan balasan HWID
-public/          admin.html, index.html
+public/          admin.html, index.html, admin-app/ (build UI login), fx/, bg.jpg
+web/             source React + Vite + Tailwind + Framer Motion (UI login/daftar)
 dev.js           listener lokal (npm run dev)
 ```
 
