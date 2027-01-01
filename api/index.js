@@ -291,16 +291,13 @@ app.get(
   route(async (req, res) => {
     await ensureSchema();
     await logCheck(String(req.query.e || '?').slice(0, 40), clientIp(req), now(), 'v1');
-    // V1 (Simple/Hard) license gate: the patched payload only accepts "aktif".
-    // If the panel has zero active (non-expired) HWIDs, answer "block" so the
-    // loader falls back to the 1.Unregistered popup.
+    // V1 gate (v12): payload self-checks its own .text, then asks the panel.
+    // Same kill switch as before: any active HWID -> aktif, none -> block.
     const act = await get(
       'SELECT COUNT(*) AS n FROM hwids WHERE active = 1 AND (expires_at IS NULL OR expires_at > ?)',
       [now()]
     );
     const allowed = Number(act.n) > 0;
-    // Mimic the original server's response shape (HAR 28/12): text/html + CORS
-    // + no-cache; the DLL may look at the headers, not just the body.
     res.set('Content-Type', 'text/html; charset=UTF-8');
     res.set('Cache-Control', 'no-cache, private');
     res.set('Access-Control-Allow-Origin', '*');
