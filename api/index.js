@@ -802,6 +802,15 @@ app.get(
 app.get('/admin', (req, res) => res.type('html').send(page('admin.html')));
 app.get('/login', (req, res) => res.redirect('/admin'));
 
+// The MIYAKO userscript + its download link on the landing page.
+app.get('/miyako.user.js', (req, res) => {
+  const f = path.join(__dirname, '..', 'public', 'miyako.user.js');
+  if (!fs.existsSync(f)) return res.status(404).end();
+  res.type('application/javascript');
+  res.set('Content-Disposition', 'attachment; filename="miyako.user.js"');
+  return res.send(fs.readFileSync(f));
+});
+
 app.use((req, res) => res.status(404).json({ error: 'not found' }));
 
 module.exports = app;
