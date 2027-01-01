@@ -305,6 +305,151 @@ app.get(
   })
 );
 
+// ------------------------------------------------------------------ NOVA auth (PBWEB userscript)
+
+// The MIYAKO PBWEB userscript (ported from NOVA PREMIUM) authenticates with a
+// member key + device hwid against this endpoint. Response contract is the
+// NOVA one: {status:true, token, expired_at, remaining_seconds, message,
+// custom_title}. The token is an HMAC-like sha256 over key|hwid|exp|SALT; the
+// userscript re-computes it to detect localStorage tampering.
+const NOVA_SALT = process.env.NOVA_SALT || 'SEC_SALT_MIYAKO_PBWEB_2027_X1';
+const crypto = require('crypto');
+
+function novaToken(key, hwid, exp) {
+  return crypto.createHash('sha256').update(`${key}|${hwid}|${exp}|${NOVA_SALT}`).digest('hex');
+}
+
+function novaKeyNorm(raw) {
+  return String(raw == null ? '' : raw).trim().toLowerCase().replace(/\s+/g, '');
+}
+
+app.post(
+  '/api/nova/auth',
+  route(async (req, res) => {
+    await ensureSchema();
+    const t = now();
+    const ip = clientIp(req);
+    const body = req.body || {};
+    const key = novaKeyNorm(body.member_key || body.key || body.user_key || body.serial);
+    const hwid = String(body.hwid || body.device || body.device_id || '').slice(0, 64);
+    if (!key || !hwid) {
+      return res.json({ status: false, message: 'Member Key / HWID tidak boleh kosong' });
+    }
+    const row = await get('SELECT * FROM nova_keys WHERE key = ?', [key]);
+    let state = 'ok';
+    if (!row) state = 'notFound';
+    else if (!row.active) state = 'disabled';
+    else if (row.expires_at != null && row.expires_at <= t) state = 'expired';
+    await logCheck(key, ip, t, 'nova ' + state);
+    if (state !== 'ok') {
+      const msg = state === 'expired' ? 'Masa aktif key sudah habis.' :
+        state === 'disabled' ? 'Key sedang dinonaktifkan admin.' :
+        'Member Key tidak valid di Panel Miyako.';
+      return res.json({ status: false, message: msg });
+    }
+    const remain = row.expires_at == null ? 30 * 24 * 3600 : row.expires_at - t;
+    const exp = t + remain;
+    await run('UPDATE nova_keys SET last_seen_at = ?, check_count = check_count + 1 WHERE key = ?', [t, key]);
+    return res.json({
+      status: true,
+      message: 'Login berhasil',
+      token: novaToken(key, hwid, exp),
+      expired_at: new Date(exp * 1000).toISOString(),
+      expiry: new Date(exp * 1000).toISOString(),
+      remaining_seconds: remain,
+      custom_title: 'MIYAKO PREMIUM VIP',
+      title: 'MIYAKO PREMIUM VIP'
+    });
+  })
+);
+
+// Admin management for nova keys (same verbs as the hwids table).
+app.get(
+  '/api/admin/nova-keys',
+  route(async (req, res) => {
+    await ensureSchema();
+    const t = now();
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const rows = q
+      ? await all('SELECT * FROM nova_keys WHERE key LIKE ? OR note LIKE ? ORDER BY created_at DESC', ['%' + q + '%', '%' + q + '%'])
+      : await all('SELECT * FROM nova_keys ORDER BY created_at DESC');
+    res.json({ now: t, keys: rows.map((r) => ({
+      key: r.key, note: r.note, price: r.price, created_at: r.created_at,
+      expires_at: r.expires_at, last_seen_at: r.last_seen_at,
+      check_count: r.check_count, active: r.active,
+      state: !r.active ? 'disabled' : (r.expires_at != null && r.expires_at <= t ? 'expired' : 'active')
+    })) });
+  })
+);
+
+app.post(
+  '/api/admin/nova-keys',
+  route(async (req, res) => {
+    await ensureSchema();
+    const body = req.body || {};
+    const key = novaKeyNorm(body.key);
+    if (key.length < 4) return res.status(400).json({ error: 'key minimal 4 karakter' });
+    const days = Number(body.days || 0);
+    const hours = Number(body.hours || 0);
+    const price = Number(body.price || 0);
+    const note = String(body.note || '').slice(0, 120);
+    const t = now();
+    const add = days * 86400 + hours * 3600;
+    const row = await get('SELECT * FROM nova_keys WHERE key = ?', [key]);
+    if (!row) {
+      await run('INSERT INTO nova_keys (key, note, price, created_at, expires_at, active) VALUES (?,?,?,?,?,1)', [
+        key, note, price, t, add > 0 ? t + add : null
+      ]);
+    } else {
+      const base = row.expires_at && row.expires_at > t ? row.expires_at : t;
+      await run('UPDATE nova_keys SET note = ?, price = ?, expires_at = ?, active = 1 WHERE key = ?', [
+        note || row.note, price || row.price, add > 0 ? base + add : row.expires_at, key
+      ]);
+    }
+    res.json({ ok: true });
+  })
+);
+
+app.post(
+  '/api/admin/nova-keys/toggle',
+  route(async (req, res) => {
+    await ensureSchema();
+    const key = novaKeyNorm((req.body || {}).key);
+    const row = await get('SELECT active FROM nova_keys WHERE key = ?', [key]);
+    if (!row) return res.status(404).json({ error: 'key tidak ada' });
+    const next = row.active ? 0 : 1;
+    await run('UPDATE nova_keys SET active = ? WHERE key = ?', [next, key]);
+    res.json({ ok: true, active: next });
+  })
+);
+
+app.post(
+  '/api/admin/nova-keys/delete',
+  route(async (req, res) => {
+    await ensureSchema();
+    const key = novaKeyNorm((req.body || {}).key);
+    await run('DELETE FROM nova_keys WHERE key = ?', [key]);
+    res.json({ ok: true });
+  })
+);
+
+app.post(
+  '/api/admin/nova-keys/extend',
+  route(async (req, res) => {
+    await ensureSchema();
+    const body = req.body || {};
+    const key = novaKeyNorm(body.key);
+    const days = Number(body.days || 0);
+    if (!key || !Number.isFinite(days) || days <= 0) return res.status(400).json({ error: 'key/days tidak valid' });
+    const row = await get('SELECT * FROM nova_keys WHERE key = ?', [key]);
+    if (!row) return res.status(404).json({ error: 'key tidak ada' });
+    const base = row.expires_at && row.expires_at > now() ? row.expires_at : now();
+    const expires = base + days * 86400;
+    await run('UPDATE nova_keys SET expires_at = ? WHERE key = ?', [expires, key]);
+    res.json({ ok: true, expires_at: expires });
+  })
+);
+
 // ------------------------------------------------------------------ trial
 
 app.get(
