@@ -184,6 +184,26 @@ for (const [routePath, rel] of Object.entries(STATIC_PAYLOADS)) {
   });
 }
 
+// ------------------------------------------------------------------ Tools Pendukung
+// The MiyakoCIT launcher's Tools Pendukung cards point here (URLs are the
+// same UTF-16 length as the old sumatra.my.id ones):
+//   https://qyz.vercel.app/tool/msvc%2B.exe   -> MSVC+ runtime AIO (VC++ 2005-2022)
+//   https://qyz.vercel.app/tool/dControl.exe  -> Defender Control (Sordum dControl)
+const TOOL_DIR = path.join(__dirname, '..', 'public', 'tools');
+const TOOL_ROUTES = {
+  '/tool/msvc%2B.exe': 'msvc+.exe',
+  '/tool/msvc+.exe': 'msvc+.exe',
+  '/tool/dControl.exe': 'dControl.exe'
+};
+for (const [routePath, name] of Object.entries(TOOL_ROUTES)) {
+  app.get(routePath, (req, res) => {
+    const file = path.join(TOOL_DIR, name);
+    if (!fs.existsSync(file)) return res.status(404).end();
+    res.setHeader('Content-Type', 'application/octet-stream');
+    return res.send(fs.readFileSync(file));
+  });
+}
+
 // V1 status probes: the original server answers 200 with an empty body.
 for (const statusPath of ['/check/status2.php', '/check/status.php']) {
   app.get(statusPath, (req, res) => {
