@@ -342,7 +342,7 @@ app.get(
       await logCheck('b' + build + '-none', clientIp(req), now(), 'v1');
       return res.send('block');
     }
-    const body = Buffer.alloc(8 + 4 * rows.length);
+    const body = Buffer.alloc(12 + 4 * rows.length);
     body.write('aktif', 0, 'latin1');
     body.writeUInt32LE(rows.length, 8);
     rows.forEach((r, i) => {
