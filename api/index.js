@@ -34,6 +34,27 @@ const now = () => Math.floor(Date.now() / 1000);
 const WIB = 7 * 3600;
 const dayStartWib = (t) => Math.floor((t + WIB) / 86400) * 86400 - WIB;
 
+// ------------------------------------------------------------------ IP blocklist
+// IP di daftar ini tidak menerima apa pun dari server: setiap request yang
+// datang dari IP tersebut diblok di middleware paling atas, sebelum route
+// mana pun jalan. Env BANNED_IPS (dipisah koma) menambah tanpa deploy.
+const BANNED_IPS = new Set(
+  ['103.57.38.105']
+    .concat(String(process.env.BANNED_IPS || '').split(','))
+    .map((s) => s.trim())
+    .filter(Boolean)
+);
+
+app.use((req, res, next) => {
+  const ip = clientIp(req);
+  if (ip && BANNED_IPS.has(ip)) {
+    // 403 polos tanpa body, tanpa cache — biaya nol dan tidak membocorkan apa pun
+    res.set('Cache-Control', 'no-store');
+    return res.status(403).end();
+  }
+  return next();
+});
+
 function clientIp(req) {
   const forwarded = req.headers['x-forwarded-for'];
   if (forwarded) return String(forwarded).split(',')[0].trim();
