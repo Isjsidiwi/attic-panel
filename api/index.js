@@ -416,6 +416,49 @@ app.post(
   })
 );
 
+// HWID claim — lets the OWNER register a machine's serial without touching
+// the database by hand. GET with the secret key + serial:
+//   /api/hwid/claim?key=<HWID_CLAIM_KEY>&hwid=<8hex>&note=<optional>
+// The key lives in the Vercel env (HWID_CLAIM_KEY); default below must be
+// rotated for production. Registers/extends the serial for 30 days, active.
+app.get(
+  '/api/hwid/claim',
+  route(async (req, res) => {
+    await ensureSchema();
+    const t = now();
+    const KEY = String(process.env.HWID_CLAIM_KEY || 'miyako-claim-2027');
+    if (String(req.query.key || '') !== KEY) {
+      await logCheck('claim-badkey', clientIp(req), t, 'v1');
+      return res.status(403).send('key salah');
+    }
+    const id = hwid.normalize(String(req.query.hwid || ''));
+    if (!id) return res.status(400).send('hwid tidak valid (8-64 hex)');
+    const days = Math.min(Math.max(Number(req.query.days || 30), 1), 3650);
+    const note = String(req.query.note || 'claim').slice(0, 60);
+    const expires = t + days * 86400;
+    const row = await get('SELECT * FROM hwids WHERE hwid = ?', [id]);
+    if (row) {
+      // extend from the LATER of now or the existing expiry (permanent stays permanent)
+      const base = row.expires_at && row.expires_at > t ? row.expires_at : t;
+      await run('UPDATE hwids SET expires_at = ?, active = 1, note = ?, last_seen_at = ? WHERE hwid = ?', [
+        base + days * 86400, note, t, id
+      ]);
+      await logCheck(id, clientIp(req), t, 'claim extend');
+      return res.type('text/plain').send(
+        `HWID ${id} diperpanjang ${days} hari. Berlaku sampai: ${new Date((base + days * 86400) * 1000).toLocaleString('id-ID')}`
+      );
+    }
+    await run(
+      'INSERT INTO hwids (hwid, note, created_at, expires_at, active) VALUES (?,?,?,?,1)',
+      [id, note, t, expires]
+    );
+    await logCheck(id, clientIp(req), t, 'claim new');
+    return res.type('text/plain').send(
+      `HWID ${id} terdaftar ${days} hari. Berlaku sampai: ${new Date(expires * 1000).toLocaleString('id-ID')}`
+    );
+  })
+);
+
 // Admin management for nova keys (same verbs as the hwids table).
 app.get(
   '/api/admin/nova-keys',
