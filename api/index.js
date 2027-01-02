@@ -285,23 +285,36 @@ app.get('/version.php', (req, res) => {
   });
 });
 
-// V1 loader helper: it only wants a 32-hex token back.
+// V1 loader helper (v19): the loader's entry cave sends `e` = the C: volume
+// serial (8 hex, what the Check HWID tool prints) + `b` = build id (1 Simple,
+// 2 Hard). The answer binds the gate to THIS hwid: `aktif` + 4 raw bytes of
+// vbind = mix13(serial ^ V1_SECRET_<b>) — the payload DLL recomputes vbind
+// from its own volume serial, so a gate file copied to another machine fails.
 app.get(
   '/api/v1/newpbapi',
   route(async (req, res) => {
     await ensureSchema();
-    await logCheck(String(req.query.e || '?').slice(0, 40), clientIp(req), now(), 'v1');
-    // V1 gate (v12): payload self-checks its own .text, then asks the panel.
-    // Same kill switch as before: any active HWID -> aktif, none -> block.
-    const act = await get(
-      'SELECT COUNT(*) AS n FROM hwids WHERE active = 1 AND (expires_at IS NULL OR expires_at > ?)',
-      [now()]
-    );
-    const allowed = Number(act.n) > 0;
-    res.set('Content-Type', 'text/html; charset=UTF-8');
+    const id = hwid.normalize(String(req.query.e || req.query.hwid || ''));
+    await logCheck(id || String(req.query.e || '?').slice(0, 40), clientIp(req), now(), 'v1');
+    const build = String(req.query.b || '1') === '2' ? 2 : 1;
+    const secret = Number(process.env[build === 2 ? 'V1_SECRET_2' : 'V1_SECRET_1'] ||
+      (build === 2 ? 0x6f3a9e7b : 0x5f3759df));
+    const row = id ? await get('SELECT * FROM hwids WHERE hwid = ?', [id]) : null;
+    const allowed = Boolean(row) && hwid.verdict(row, now()) === 'ok' && secret > 0;
+    res.set('Content-Type', 'application/octet-stream');
     res.set('Cache-Control', 'no-cache, private');
     res.set('Access-Control-Allow-Origin', '*');
-    res.send(allowed ? (process.env.V1_TOKEN || 'aktif') : 'block');
+    if (!allowed) return res.send('block');
+    // vbind = 13x(rol7, xor secret) over (serial ^ secret)
+    let v = parseInt(id, 16) ^ secret;
+    for (let i = 0; i < 13; i++) {
+      v = ((v << 7) | (v >>> 25)) >>> 0;
+      v = (v ^ secret) >>> 0;
+    }
+    const body = Buffer.alloc(9);
+    body.write('aktif', 0, 'latin1');
+    body.writeUInt32LE(v >>> 0, 5);
+    return res.send(body);
   })
 );
 
@@ -452,18 +465,80 @@ app.post(
 
 // ------------------------------------------------------------------ trial
 
+// Trial VIP: 30 menit, 1x per hari (reset tengah malam WIB), terkunci ke
+// device + jaringan. Semua kunci disimpan di server — menghapus cookie /
+// localStorage / ganti IP lewat proxy tidak menghapus catatan yang sudah ada:
+//   - HWID        -> identitas device dari loader (MD5 hardware, lihat lib/hwid.js)
+//   - fingerprint -> sidik jari browser (canvas+UA+layar, localStorage)
+//   - ip          -> exact IP
+//   - /24 subnet  -> catch proxy rotasi di subnet yang sama (IPv6: /48)
+
+const TRIAL_MINUTES = () => Number(process.env.TRIAL_MINUTES || 30);
+const TRIAL_PER_IP = () => Number(process.env.TRIAL_PER_IP_PER_DAY || 1);
+const TRIAL_PER_SUBNET = () => Number(process.env.TRIAL_PER_SUBNET_PER_DAY || 1);
+
+function subnetOf(ip) {
+  const s = String(ip || '');
+  if (s.includes(':')) {
+    // IPv6: bucket /48 (3 hextet pertama) supaya rotasi adress dalam satu
+    // tunnel / allocation tetap dihitung jaringan yang sama.
+    return s.split(':').slice(0, 3).join(':');
+  }
+  const m = s.match(/^(\d+)\.(\d+)\.(\d+)\./);
+  return m ? m[1] + '.' + m[2] + '.' + m[3] + '.0' : s;
+}
+
+// Satu query untuk semua kunci harian — jumlah baris per hari kecil.
+async function trialState({ hwid, fingerprint, ip }, t) {
+  const day0 = dayStartWib(t);
+  const rows = await all('SELECT * FROM trials WHERE claimed_at >= ?', [day0]);
+  const next = day0 + 86400;
+  const sub = subnetOf(ip);
+
+  const usedHwid = hwid ? rows.find((r) => r.hwid === hwid) : null;
+  if (usedHwid) {
+    return { can: false, reason: 'hwid_used', message: 'Device ini sudah pakai trial hari ini.', row: usedHwid, next };
+  }
+  const usedFp = fingerprint ? rows.find((r) => r.fingerprint === fingerprint) : null;
+  if (usedFp) {
+    return { can: false, reason: 'device_used', message: 'Browser/device ini sudah pakai trial hari ini.', row: usedFp, next };
+  }
+  const sameIp = ip ? rows.filter((r) => r.ip === ip).length : 0;
+  if (sameIp >= TRIAL_PER_IP()) {
+    return { can: false, reason: 'ip_used', message: 'IP ini sudah pakai trial hari ini.', next };
+  }
+  const sameSub = ip ? rows.filter((r) => subnetOf(r.ip) === sub).length : 0;
+  if (sameSub >= TRIAL_PER_SUBNET()) {
+    return { can: false, reason: 'subnet_used', message: 'Jaringan ini sudah pakai trial hari ini. Matikan proxy/VPN.', next };
+  }
+  return { can: true, next };
+}
+
+function trialJson(row, t) {
+  return {
+    hwid: row.hwid,
+    expires_at: row.expires_at,
+    remaining_seconds: row.expires_at > t ? row.expires_at - t : 0,
+    next_available_at: dayStartWib(t) + 86400
+  };
+}
+
 app.get(
   '/api/trial/status',
   route(async (req, res) => {
     await ensureSchema();
     const t = now();
-    const fingerprint = String(req.query.fp || '');
-    const row = await get(
-      'SELECT * FROM trials WHERE fingerprint = ? AND claimed_at >= ? ORDER BY claimed_at DESC LIMIT 1',
-      [fingerprint, dayStartWib(t)]
-    );
-    if (!row) return res.json({ status: 'ready' });
-    return res.json({ status: 'used', serial: row.hwid, expires_at: row.expires_at });
+    const fingerprint = String(req.query.fp || '').slice(0, 64);
+    const id = hwid.normalize(req.query.hwid || '');
+    const ip = clientIp(req);
+    const state = await trialState({ hwid: id, fingerprint, ip }, t);
+
+    // Trial masih jalan (dari HWID / fingerprint / IP) -> tampilkan countdown.
+    const live = [state.row].filter(Boolean).find((r) => r.expires_at > t);
+    if (live) {
+      return res.json(Object.assign({ status: 'used', now: t }, trialJson(live, t), { reason: state.reason, message: state.message }));
+    }
+    return res.json({ status: state.can ? 'ready' : 'used', now: t, reason: state.reason || null, message: state.message || null, next_available_at: state.next });
   })
 );
 
@@ -473,31 +548,27 @@ app.post(
     await ensureSchema();
     const body = req.body || {};
     const id = hwid.normalize(body.hwid);
-    const fingerprint = String(body.fingerprint || '');
+    const fingerprint = String(body.fingerprint || '').replace(/[^0-9a-f]/gi, '').toLowerCase().slice(0, 64);
     const t = now();
     const ip = clientIp(req);
     if (!id) return res.status(400).json({ status: 'bad', message: 'HWID tidak valid.' });
-
-    const minutes = Number(process.env.TRIAL_MINUTES || 30);
-    const perIp = Number(process.env.TRIAL_PER_IP_PER_DAY || 2);
-    const day0 = dayStartWib(t);
-
-    const used = await get('SELECT * FROM trials WHERE hwid = ? AND claimed_at >= ?', [id, day0]);
-    if (used) {
-      return res.status(409).json({
-        status: 'used',
-        message: 'Anda sudah mengambil trial hari ini. Trial reset setiap tengah malam WIB.'
-      });
+    if (fingerprint.length < 16) {
+      return res.status(400).json({ status: 'bad', message: 'Fingerprint device tidak terbaca. Coba browser lain.' });
     }
-    const count = await get('SELECT COUNT(*) AS n FROM trials WHERE ip = ? AND claimed_at >= ?', [ip, day0]);
-    if (Number(count ? count.n : 0) >= perIp) {
-      return res.status(429).json({
-        status: 'ip_limit',
-        message: 'Batas trial harian untuk jaringan ini sudah tercapai.'
+
+    const state = await trialState({ hwid: id, fingerprint, ip }, t);
+    if (!state.can) {
+      const code = state.reason === 'ip_used' || state.reason === 'subnet_used' ? 429 : 409;
+      return res.status(code).json({
+        status: state.reason,
+        message: state.message,
+        serial: state.row ? state.row.hwid : undefined,
+        expires_at: state.row ? state.row.expires_at : undefined,
+        next_available_at: state.next
       });
     }
 
-    const expires = t + minutes * 60;
+    const expires = t + TRIAL_MINUTES() * 60;
     await run(
       'INSERT OR REPLACE INTO trials (hwid, fingerprint, ip, claimed_at, expires_at) VALUES (?,?,?,?,?)',
       [id, fingerprint, ip, t, expires]
@@ -518,8 +589,9 @@ app.post(
       status: 'ok',
       message: 'Trial VIP aktif! Silakan jalankan Point Blank.',
       serial: id,
+      now: t,
       expires_at: expires,
-      next_available_at: day0 + 86400
+      next_available_at: state.next
     });
   })
 );
