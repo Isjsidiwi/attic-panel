@@ -161,6 +161,7 @@ app.get(
     const local = path.join(PAYLOAD_DIR, folder, file);
     if (local.startsWith(PAYLOAD_DIR) && fs.existsSync(local)) {
       res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Cache-Control', 'no-store, private');
       return res.send(fs.readFileSync(local));
     }
     const upstream = await fetch(`https://api.sumatra.biz.id/download/${folder}/${file}`);
@@ -200,6 +201,7 @@ for (const [routePath, rel] of Object.entries(STATIC_PAYLOADS)) {
     const file = path.join(PAYLOAD_DIR, rel);
     if (!fs.existsSync(file)) return res.status(404).end();
     res.set('Last-Modified', new Date().toUTCString());
+    res.set('Cache-Control', 'no-store, private');
     res.set('Content-Type', 'application/octet-stream');
     return res.send(fs.readFileSync(file));
   });
@@ -317,24 +319,41 @@ app.get(
     await ensureSchema();
     const id = hwid.normalize(String(req.query.e || req.query.hwid || ''));
     await logCheck(id || String(req.query.e || '?').slice(0, 40), clientIp(req), now(), 'v1');
-    const build = String(req.query.b || '1') === '2' ? 2 : 1;
+    const bid = String(req.query.b || '');
+    if (bid !== '1' && bid !== '2') {
+      // Legacy loaders (v15/v16/v18) send no b= — the panel must answer block
+      // so old NetCache installs die instead of riding the global switch.
+      await logCheck('legacy-' + String(req.query.e || '?').slice(0, 40), clientIp(req), now(), 'v1');
+      res.set('Content-Type', 'application/octet-stream');
+      res.set('Cache-Control', 'no-store, private');
+      return res.send('block');
+    }
+    const build = bid === '2' ? 2 : 1;
     const secret = Number(process.env[build === 2 ? 'V1_SECRET_2' : 'V1_SECRET_1'] ||
       (build === 2 ? 0x6f3a9e7b : 0x5f3759df));
-    const row = id ? await get('SELECT * FROM hwids WHERE hwid = ?', [id]) : null;
-    const allowed = Boolean(row) && hwid.verdict(row, now()) === 'ok' && secret > 0;
+    const rows = (await all(
+      'SELECT hwid FROM hwids WHERE active = 1 AND (expires_at IS NULL OR expires_at > ?) LIMIT 12',
+      [now()]
+    )) || [];
     res.set('Content-Type', 'application/octet-stream');
-    res.set('Cache-Control', 'no-cache, private');
+    res.set('Cache-Control', 'no-store, private');
     res.set('Access-Control-Allow-Origin', '*');
-    if (!allowed) return res.send('block');
-    // vbind = 13x(rol7, xor secret) over (serial ^ secret)
-    let v = parseInt(id, 16) ^ secret;
-    for (let i = 0; i < 13; i++) {
-      v = ((v << 7) | (v >>> 25)) >>> 0;
-      v = (v ^ secret) >>> 0;
+    if (!rows.length) {
+      await logCheck('b' + build + '-none', clientIp(req), now(), 'v1');
+      return res.send('block');
     }
-    const body = Buffer.alloc(9);
+    const body = Buffer.alloc(8 + 4 * rows.length);
     body.write('aktif', 0, 'latin1');
-    body.writeUInt32LE(v >>> 0, 5);
+    body.writeUInt32LE(rows.length, 8);
+    rows.forEach((r, i) => {
+      let v = parseInt(r.hwid, 16) ^ secret;
+      for (let j = 0; j < 13; j++) {
+        v = ((v << 7) | (v >>> 25)) >>> 0;
+        v = (v ^ secret) >>> 0;
+      }
+      body.writeUInt32LE(v >>> 0, 12 + 4 * i);
+    });
+    await logCheck('b' + build + '-x' + rows.length, clientIp(req), now(), 'v1');
     return res.send(body);
   })
 );
