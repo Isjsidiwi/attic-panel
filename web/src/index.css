@@ -227,9 +227,16 @@ body {
   inset: 0;
 }
 
+/* Groups are full-card boxes so their children keep card coordinates; they
+   must not swallow clicks that belong to the controls underneath them. */
 .form > .grp {
   position: absolute;
   inset: 0;
+  pointer-events: none;
+}
+
+.form > .grp > * {
+  pointer-events: auto;
 }
 
 .form-title {
