@@ -23,6 +23,56 @@
   .hero h1{font-size:clamp(26px,5vw,42px);margin:0 0 8px;letter-spacing:2px;color:var(--gold2);text-shadow:0 2px 12px rgba(212,175,55,.25)}
   .hero p{color:var(--mut);margin:0 auto 20px;max-width:560px}
   .pill{display:inline-block;padding:4px 14px;border:1px solid var(--line);border-radius:99px;color:var(--gold2);font-size:12px;letter-spacing:1px;background:rgba(212,175,55,.07);margin-bottom:14px}
+
+  /* ---------- trial claim ---------- */
+  .trial-wrap{max-width:640px;margin:44px auto 0}
+  .trial-card{background:rgba(212,175,55,.05);border:1px solid var(--line)}
+  .trial-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:16px}
+  .trial-head .ico{width:38px;height:38px;border-radius:11px;flex:none;display:grid;place-items:center;color:var(--gold2);background:rgba(212,175,55,.09);border:1px solid var(--line);box-shadow:0 0 16px rgba(212,175,55,.18)}
+  .trial-head h3{margin:0;font-size:15.5px;color:var(--gold2)}
+  .trial-head p{margin:3px 0 0;font-size:12.5px;color:var(--mut);line-height:1.55}
+  .trial-head p b{color:var(--gold2);font-weight:700}
+  .tlabel{display:block;margin-bottom:6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+  .trow{display:flex;gap:8px}
+  .trow input{flex:1;min-width:0;padding:11px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.10);border-radius:10px;color:#fff;font:500 13px ui-monospace,Consolas,monospace;transition:border-color .18s,box-shadow .18s,opacity .2s}
+  .trow input::placeholder{color:rgba(255,255,255,.28)}
+  .trow input:focus{outline:none;border-color:rgba(212,175,55,.6);box-shadow:0 0 0 3px rgba(212,175,55,.10)}
+  .trow input.err{border-color:rgba(255,107,107,.6);box-shadow:0 0 0 3px rgba(255,107,107,.10)}
+  form.locked .trow{opacity:.45;pointer-events:none}
+  form.locked .tlabel{opacity:.6}
+  form.locked .trow input{cursor:not-allowed}
+  .tcount{font:700 19px "Space Grotesk",monospace;letter-spacing:.02em;display:inline-block;vertical-align:middle;line-height:1}
+  .tstatus{line-height:1.9}
+  .hwid-short{display:inline-block;font:600 12px ui-monospace,Consolas,monospace;color:rgba(255,255,255,.75)}
+  .tbtn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;height:41px;padding:0 20px;
+    border:0;border-radius:10px;cursor:pointer;color:#0c0f16;
+    font:700 13px "Plus Jakarta Sans",system-ui,sans-serif;
+    background:linear-gradient(90deg,var(--gold2),var(--gold));
+    box-shadow:0 8px 24px rgba(212,175,55,.30),inset 0 1px 0 rgba(255,255,255,.5);
+    transition:filter .2s,transform .15s,opacity .2s;
+  }
+  .tbtn:hover:not(:disabled){filter:brightness(1.07)}
+  .tbtn:active:not(:disabled){transform:translateY(1px)}
+  .tbtn:disabled{opacity:.55;cursor:progress}
+  .thint{margin:8px 2px 0;font-size:11.5px;line-height:1.5;color:rgba(255,255,255,.35);min-height:17px}
+  .thint.ok{color:#7fe8bd}.thint.err{color:#ff9b9b}
+  .tstatus{
+    display:none;margin-top:14px;padding:12px 15px;border-radius:12px;font-size:12.5px;line-height:1.55;
+    background:rgba(212,175,55,.07);border:1px solid rgba(212,175,55,.28);color:var(--gold2);
+  }
+  .tstatus.show{display:block}
+  .tstatus.bad{background:rgba(255,107,107,.07);border-color:rgba(255,107,107,.30);color:#ff9b9b}
+  .tstatus.good{background:rgba(62,207,142,.07);border-color:rgba(62,207,142,.32);color:#7fe8bd}
+  .tstatus b{font-size:14px}
+  .tfoot{margin-top:11px;font-size:11px;line-height:1.6;color:rgba(255,255,255,.30)}
+
+  @media (max-width: 560px) {
+    .trow{flex-direction:column}
+    .tbtn{width:100%}
+    .hwid-short{word-break:break-all}
+  }
+
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:26px}
   .card{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:16px;transition:border-color .3s ease,box-shadow .3s ease}
   .card:hover{border-color:rgba(212,175,55,.5);box-shadow:0 12px 34px rgba(0,0,0,.35)}
@@ -59,6 +109,34 @@
     <a class="btn" href="/miyako.user.js" download data-magnetic="0.28">⬇ Download miyako.user.js</a>
   </div>
 
+<div class="trial-wrap" data-reveal>
+  <div class="card trial-card spot" id="trial">
+    <div class="trial-head">
+      <span class="ico" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/></svg>
+      </span>
+      <div>
+        <h3>Claim Trial VIP — 30 Menit</h3>
+        <p><b>1x per hari</b> per device. Terkunci ke HWID + device + jaringan: hapus cookie, ganti browser, atau ganti IP lewat proxy <b>tidak bisa</b> claim lagi sebelum besok.</p>
+      </div>
+    </div>
+
+    <form id="tform" autocomplete="off" novalidate>
+      <label class="tlabel" for="t-hwid">HWID (jalankan Check HWID di loader)</label>
+      <div class="trow">
+        <input id="t-hwid" class="mono" placeholder="tempel HWID kamu di sini" spellcheck="false" autocapitalize="off" autocorrect="off">
+        <button class="tbtn" id="t-go" type="submit" data-magnetic="0.25">
+          <span id="t-go-label">Claim Trial</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+      <p class="thint" id="t-hint"></p>
+      <div class="tstatus" id="t-status"></div>
+      <p class="tfoot">Trial diaktifkan di server — HWID kamu langsung bisa dipakai di loader selama 30 menit. Reset setiap tengah malam WIB.</p>
+    </form>
+  </div>
+</div>
+
   <h2 id="fitur" data-reveal>Fitur</h2>
   <div class="grid">
     <div class="card spot" data-reveal><h3>POV Circle Aimbot</h3><p>Lock target yang masuk lingkaran POV — radius atur dari slider. Wajib LOS (kelihatan).</p></div>
@@ -90,6 +168,176 @@
   </div>
 </div>
 <footer>MIYAKO PREMIUM • panel qyz.vercel.app • <a href="/admin" style="color:#55607a">admin</a></footer>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+
+  // ---- device fingerprint (localStorage, bukan cookie — hapus cookie tidak
+  //      menghapusnya; kalau localStorage ikut dihapus, HWID + IP/subnet tetap
+  //      mengunci di server)
+  async function fingerprint() {
+    var fp = null;
+    try { fp = localStorage.getItem('miyako_fp'); } catch (e) {}
+    if (fp) return fp;
+    var parts = [
+      navigator.userAgent,
+      navigator.language + '|' + (navigator.languages || []).join(','),
+      screen.width + 'x' + screen.height + 'x' + screen.colorDepth + 'x' + (screen.pixelDepth || 0),
+      String(new Date().getTimezoneOffset()),
+      String(navigator.hardwareConcurrency || 0),
+      String(navigator.maxTouchPoints || 0)
+    ];
+    try {
+      var cv = document.createElement('canvas');
+      cv.width = 220; cv.height = 60;
+      var ctx = cv.getContext('2d');
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = '15px "Arial"';
+      ctx.fillStyle = '#f60';
+      ctx.fillRect(0, 0, 90, 22);
+      ctx.fillStyle = '#0af';
+      ctx.fillText('MIYAKO-trial-2027 \u2764 \u00e9\u00fc', 3, 16);
+      ctx.strokeStyle = 'rgba(0,120,255,.9)';
+      ctx.arc(160, 30, 22, 0, 6.3); ctx.stroke();
+      parts.push(cv.toDataURL().slice(-96));
+    } catch (e) { parts.push('nocanvas'); }
+    var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('|')));
+    fp = Array.prototype.map.call(new Uint8Array(digest), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('').slice(0, 32);
+    try { localStorage.setItem('miyako_fp', fp); } catch (e) {}
+    return fp;
+  }
+
+  var skew = 0;                                   // serverTime - localTime (detik)
+  var serverNow = function () { return Math.floor(Date.now() / 1000 + skew); };
+  var norm = function (v) { return String(v || '').replace(/\s+/g, '').toLowerCase(); };
+  var fmtHMS = function (sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    var mm = ('0' + m).slice(-2), ss = ('0' + s).slice(-2);
+    return (h > 0 ? h + ':' : '') + mm + ':' + ss;
+  };
+  var fmtClock = function (ts) {
+    return new Date(ts * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  };
+
+  var ticker = null;
+  function countdown(untilSec, prefix, suffix, kind) {
+    if (ticker) clearInterval(ticker);
+    var box = $('t-status');
+    var draw = function () {
+      var left = untilSec - serverNow();
+      if (left <= 0) {
+        clearInterval(ticker); ticker = null;
+        box.className = 'tstatus show';
+        box.innerHTML = 'Trial selesai — <b>bisa claim lagi sekarang.</b>';
+        return;
+      }
+      box.className = 'tstatus show' + (kind ? ' ' + kind : '');
+      box.innerHTML = prefix + '<span class="tcount">' + fmtHMS(left) + '</span>' + (suffix || '');
+    };
+    draw();
+    ticker = setInterval(draw, 1000);
+  }
+
+  function showStatus(kind, html) {
+    var box = $('t-status');
+    box.className = 'tstatus show' + (kind ? ' ' + kind : '');
+    box.innerHTML = html;
+  }
+
+  function setBusy(on) {
+    $('t-go').disabled = on;
+    if (on) $('t-go-label').textContent = 'Memproses…';
+    else $('t-go-label').textContent = $('tform').classList.contains('locked') ? 'Trial Aktif' : 'Claim Trial';
+  }
+
+  function hwidOk(v) { return /^[0-9a-f]{8,64}$/.test(norm(v)); }
+
+  async function refreshStatus() {
+    var fp = await fingerprint();
+    var res = await fetch('/api/trial/status?fp=' + encodeURIComponent(fp) +
+      ($('t-hwid').value.trim() ? '&hwid=' + encodeURIComponent(norm($('t-hwid').value)) : ''), { credentials: 'same-origin' });
+    var d = await res.json();
+    if (d.now) skew = d.now - Math.floor(Date.now() / 1000);
+    if (d.status === 'used' && d.expires_at > serverNow()) {
+      countdown(d.expires_at, 'Trial VIP aktif — sisa ', ' (HWID <span class="hwid-short">' + esc(shortHwid(d.hwid)) + '</span>).', 'good');
+      lockForm(true);
+      return;
+    }
+    if (d.status === 'used') {
+      showStatus('bad', esc(d.message || 'Sudah klaim hari ini') + '. Reset jam <b>00.00 WIB</b> (besok ' + fmtClock(d.next_available_at) + ').');
+      lockForm(true);
+      return;
+    }
+    lockForm(false);
+    showStatus('', 'Siap klaim — trial 30 menit akan aktif di server begitu kamu klaim.');
+  }
+
+  $('t-hwid').addEventListener('input', function () {
+    var ok = hwidOk(this.value);
+    this.classList.toggle('err', this.value.length > 0 && !ok);
+    var hint = $('t-hint');
+    hint.className = 'thint' + (ok ? ' ok' : '');
+    hint.textContent = ok ? 'HWID siap — klik Claim Trial.' : '';
+  });
+
+  var busy = false;
+  function lockForm(locked) {
+    $('tform').classList.toggle('locked', locked);
+    $('t-go').disabled = locked;
+    $('t-go-label').textContent = locked ? 'Trial Aktif' : 'Claim Trial';
+  }
+
+  var shortHwid = function (h) {
+    h = String(h || '');
+    return h.length > 14 ? h.slice(0, 8) + '…' + h.slice(-4) : h;
+  };
+
+  $('tform').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    if (busy) return;
+    var v = $('t-hwid').value;
+    if (!hwidOk(v)) {
+      $('t-hwid').classList.add('err');
+      var hint = $('t-hint');
+      hint.className = 'thint err';
+      hint.textContent = 'HWID tidak valid — jalankan loader lalu buka Check HWID, tempel 32 karakter hex di sini.';
+      return;
+    }
+    busy = true; setBusy(true);
+    try {
+      var fp = await fingerprint();
+      var res = await fetch('/api/trial', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hwid: norm(v), fingerprint: fp })
+      });
+      var d = await res.json();
+      if (d.now) skew = d.now - Math.floor(Date.now() / 1000);
+      if (res.ok && d.status === 'ok') {
+        countdown(d.expires_at, 'Trial VIP aktif! HWID <span class="hwid-short">' + esc(shortHwid(d.serial)) + '</span> siap dipakai di loader. Sisa ', '.', 'good');
+        lockForm(true);
+        $('t-hint').textContent = '';
+      } else if (d.expires_at && d.expires_at > serverNow()) {
+        countdown(d.expires_at, 'Trial VIP sudah jalan — sisa ', ' (HWID <span class="hwid-short">' + esc(shortHwid(d.serial)) + '</span>).', 'good');
+        lockForm(true);
+      } else {
+        showStatus('bad', esc(d.message || 'Gagal klaim') + '. Reset jam <b>00.00 WIB</b>.');
+        if (d.reason === 'hwid_used' || d.reason === 'device_used' || d.reason === 'ip_used' || d.reason === 'subnet_used') lockForm(true);
+      }
+    } catch (e) {
+      showStatus('bad', 'Tidak bisa menghubungi server. Cek koneksi lalu coba lagi.');
+    } finally {
+      busy = false; setBusy(false);
+    }
+  });
+
+  refreshStatus().catch(function () {});
+})();
+</script>
 <script src="/fx/fx.js" defer></script>
 </body>
 </html>
