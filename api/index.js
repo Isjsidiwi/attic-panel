@@ -346,7 +346,9 @@ app.get(
     body.write('aktif', 0, 'latin1');
     body.writeUInt32LE(rows.length, 8);
     rows.forEach((r, i) => {
-      let v = parseInt(r.hwid, 16) ^ secret;
+      // same transform as the DLL: 13x(rol7, xor secret) over the serial —
+      // no initial xor (the DLL starts from the raw serial)
+      let v = parseInt(r.hwid, 16);
       for (let j = 0; j < 13; j++) {
         v = ((v << 7) | (v >>> 25)) >>> 0;
         v = (v ^ secret) >>> 0;
