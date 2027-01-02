@@ -461,6 +461,34 @@ app.get(
   })
 );
 
+// HWID revoke-others — with the claim key, delete every hwid EXCEPT the ones
+// listed in &keep=<hex1,hex2,...>. Used to purge rows the seller did not add
+// (or to reset the customer list). Refuses to run if a keep value is missing.
+app.get(
+  '/api/hwid/revoke-others',
+  route(async (req, res) => {
+    await ensureSchema();
+    const t = now();
+    const KEY = String(process.env.HWID_CLAIM_KEY || 'miyako-claim-2027');
+    if (String(req.query.key || '') !== KEY) {
+      await logCheck('revoke-badkey', clientIp(req), t, 'v1');
+      return res.status(403).send('key salah');
+    }
+    const keep = (String(req.query.keep || '').split(',').map((s) => hwid.normalize(s)).filter(Boolean));
+    if (!keep.length) return res.status(400).send('keep wajib diisi (hex, koma)');
+    const rows = (await all('SELECT hwid, note FROM hwids')) || [];
+    const victims = rows.filter((r) => !keep.includes(r.hwid));
+    for (const v of victims) {
+      await run('DELETE FROM hwids WHERE hwid = ?', [v.hwid]);
+    }
+    await logCheck('revoke-others n=' + victims.length, clientIp(req), t, 'v1');
+    return res.type('text/plain').send(
+      `dihapus ${victims.length}: ${victims.map((v) => v.hwid).join(', ') || '-'}\n` +
+      `tersisa: ${(rows.filter((r) => keep.includes(r.hwid)).map((r) => r.hwid).join(', ') || '-')}`
+    );
+  })
+);
+
 // Admin management for nova keys (same verbs as the hwids table).
 app.get(
   '/api/admin/nova-keys',
